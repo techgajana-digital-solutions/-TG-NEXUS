@@ -1,7 +1,0 @@
-{
-  "name": "tg-nexus",
-  "compatibility_date": "2025-12-01",
-  "assets": {
-    "directory": "./build/web"
-  }
-}
