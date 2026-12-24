@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TG NEXUS — Set Your Password</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: linear-gradient(135deg, #0b1120 0%, #1e293b 100%);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      color: #0f172a;
+    }
+    .card {
+      width: 100%;
+      max-width: 440px;
+      background: #ffffff;
+      border-radius: 18px;
+      padding: 34px;
+      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.3);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+    .logo {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #6366f1, #4f46e5);
+      color: #ffffff;
+      font-weight: 800;
+      font-size: 17px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .brand-title { font-size: 20px; font-weight: 800; }
+    .brand-sub { font-size: 13px; color: #475569; }
+    h1 { font-size: 18px; font-weight: 700; margin-bottom: 6px; }
+    .subtitle { font-size: 13.5px; color: #475569; margin-bottom: 20px; line-height: 1.45; }
+    .alert {
+      padding: 12px 14px;
+      border-radius: 10px;
+      font-size: 13px;
+      margin-bottom: 16px;
+      line-height: 1.4;
+      display: none;
+    }
+    .alert.error {
+      display: block;
+      background: #fef2f2;
+      color: #dc2626;
+      border: 1px solid #fecaca;
+    }
+    .alert.success {
+      display: block;
+      background: #ecfdf5;
+      color: #059669;
+      border: 1px solid #a7f3d0;
+    }
+    label {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      color: #334155;
+      margin-bottom: 6px;
+    }
+    input {
+      width: 100%;
+      padding: 11px 14px;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      font-size: 14px;
+      margin-bottom: 14px;
+      outline: none;
+    }
+    input:focus { border-color: #4f46e5; box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12); }
+    button {
+      width: 100%;
+      padding: 12px;
+      background: #4f46e5;
+      color: #ffffff;
+      border: none;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { background: #4338ca; }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="brand">
+      <div class="logo">TG</div>
+      <div>
+        <div class="brand-title">TG NEXUS</div>
+        <div class="brand-sub">Secure Password Setup</div>
+      </div>
+    </div>
+
+    <h1 id="heading">Verifying setup link...</h1>
+    <p class="subtitle" id="subtitle">Please wait while we validate your password setup link.</p>
+
+    <div id="alertBox" class="alert"></div>
+
+    <form id="passwordForm" class="hidden">
+      <label for="newPassword">New Password</label>
+      <input type="password" id="newPassword" placeholder="Minimum 6 characters" required minlength="6" />
+
+      <label for="confirmPassword">Confirm Password</label>
+      <input type="password" id="confirmPassword" placeholder="Re-enter your password" required minlength="6" />
+
+      <button type="submit" id="submitBtn">Save Password</button>
+    </form>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+    import {
+      getAuth,
+      verifyPasswordResetCode,
+      confirmPasswordReset,
+      signInWithEmailAndPassword,
+      signOut
+    } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
+    import {
+      getFirestore,
+      doc,
+      updateDoc,
+      serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyAvRQjh8vIYqDXNN8AkwexEZQ6bNsRI81Q",
+      authDomain: "tg-nexus-f11dd.firebaseapp.com",
+      projectId: "tg-nexus-f11dd",
+      storageBucket: "tg-nexus-f11dd.firebasestorage.app",
+      messagingSenderId: "710776734107",
+      appId: "1:710776734107:android:0dd5129443052cd4b2613e"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    const params = new URLSearchParams(window.location.search);
+    const mode = params.get("mode");
+    const oobCode = params.get("oobCode");
+
+    const heading = document.getElementById("heading");
+    const subtitle = document.getElementById("subtitle");
+    const alertBox = document.getElementById("alertBox");
+    const form = document.getElementById("passwordForm");
+    const submitBtn = document.getElementById("submitBtn");
+
+    function showAlert(msg, type) {
+      alertBox.textContent = msg;
+      alertBox.className = `alert ${type}`;
+    }
+
+    let targetEmail = null;
+
+    async function init() {
+      if (mode !== "resetPassword" || !oobCode) {
+        heading.textContent = "Invalid Setup Link";
+        subtitle.textContent = "This password setup link is missing required parameters.";
+        showAlert("Please request a new password setup email from your TG NEXUS Admin.", "error");
+        return;
+      }
+
+      try {
+        targetEmail = await verifyPasswordResetCode(auth, oobCode);
+        heading.textContent = "Create Your Password";
+        subtitle.textContent = `Setting password for ${targetEmail}`;
+        form.classList.remove("hidden");
+      } catch (err) {
+        heading.textContent = "Link Expired or Invalid";
+        subtitle.textContent = "This password setup link is no longer valid.";
+        showAlert(err.message || "Please ask your Admin to resend the setup email.", "error");
+      }
+    }
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const pwd = document.getElementById("newPassword").value;
+      const confirmPwd = document.getElementById("confirmPassword").value;
+
+      if (pwd.length < 6) {
+        showAlert("Password must be at least 6 characters.", "error");
+        return;
+      }
+      if (pwd !== confirmPwd) {
+        showAlert("Passwords do not match.", "error");
+        return;
+      }
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Saving...";
+      alertBox.className = "alert";
+
+      try {
+        await confirmPasswordReset(auth, oobCode, pwd);
+        const cred = await signInWithEmailAndPassword(auth, targetEmail, pwd);
+        await updateDoc(doc(db, "users", cred.user.uid), {
+          passwordSetupStatus: "completed",
+          updatedAt: serverTimestamp()
+        });
+        await signOut(auth);
+
+        form.classList.add("hidden");
+        heading.textContent = "Password Set Successfully";
+        subtitle.textContent = `Account ${targetEmail} is now ready.`;
+        showAlert(
+          "Your password has been saved and your setup status is now Completed. You can sign in to the TG NEXUS Windows app.",
+          "success"
+        );
+      } catch (err) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = "Save Password";
+        showAlert(err.message || "Failed to set password. Please try again.", "error");
+      }
+    });
+
+    init();
+  </script>
+</body>
+</html>

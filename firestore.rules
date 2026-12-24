@@ -1,0 +1,310 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function callerUserDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function callerExists() {
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function isActiveUser() {
+      return callerExists() && callerUserDoc().data.status == 'active';
+    }
+
+    function callerRole() {
+      return callerUserDoc().data.role;
+    }
+
+    function isAdmin() {
+      return isActiveUser() && (
+        request.auth.token.role == 'admin' ||
+        callerRole() == 'admin'
+      );
+    }
+
+    function isSalesPerson() {
+      return isActiveUser() && callerRole() == 'sales_person';
+    }
+
+    function isBdm() {
+      return isActiveUser() && callerRole() == 'bdm';
+    }
+
+    function isCrmUser() {
+      return isAdmin() || isBdm() || isSalesPerson();
+    }
+
+    function isValidRole(role) {
+      return role in [
+        'admin',
+        'sales_person',
+        'bdm',
+        'project_manager',
+        'developer',
+        'media_manager',
+        'media_team_member'
+      ];
+    }
+
+    function isValidStatus(status) {
+      return status in ['active', 'inactive'];
+    }
+
+    function isValidExpenseCategory(category) {
+      return category is string && category.size() > 0 && category.size() <= 60;
+    }
+
+    // Users collection: strict RBAC for all 7 roles
+    match /users/{uid} {
+      // Admin can read all; BDM can read users (to filter/assign Sales Persons); users can read self
+      allow read: if isAdmin() || isBdm() || (isSignedIn() && request.auth.uid == uid);
+
+      allow create: if isAdmin()
+        && request.resource.data.uid == uid
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.email is string
+        && request.resource.data.email.size() > 3
+        && isValidRole(request.resource.data.role)
+        && isValidStatus(request.resource.data.status);
+
+      allow update: if (
+        isAdmin()
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.email == resource.data.email
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && isValidRole(request.resource.data.role)
+        && isValidStatus(request.resource.data.status)
+        && !(request.auth.uid == uid && (
+          request.resource.data.status != 'active' ||
+          request.resource.data.role != 'admin'
+        ))
+      ) || (
+        isSignedIn()
+        && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['passwordSetupStatus', 'updatedAt'])
+      );
+
+      allow delete: if isAdmin() && request.auth.uid != uid;
+    }
+
+    // Username -> Email lookup for login (exact doc get only, no list)
+    match /login_lookup/{usernameKey} {
+      allow get: if true;
+      allow list: if false;
+      allow create, update, delete: if isAdmin();
+    }
+
+    // Expenses collection: Admin My Expense module
+    match /expenses/{expenseId} {
+      allow read: if isAdmin();
+
+      allow create: if isAdmin()
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && isValidExpenseCategory(request.resource.data.category)
+        && request.resource.data.amount is number
+        && request.resource.data.amount > 0;
+
+      allow update: if isAdmin()
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && isValidExpenseCategory(request.resource.data.category)
+        && request.resource.data.amount is number
+        && request.resource.data.amount > 0;
+
+      allow delete: if isAdmin();
+    }
+
+    // Custom Expense Categories (Admin My Expense module)
+    match /expense_categories/{catId} {
+      allow read, create, update, delete: if isAdmin();
+    }
+
+    // CRM Pipeline Stages (per-Sales-Person custom stages + global BDM stages)
+    match /crm_stages/{stageId} {
+      allow read: if isAdmin() || isBdm() || (
+        isSalesPerson() && resource.data.ownerId == request.auth.uid
+      );
+      allow create: if isAdmin() || (
+        isBdm() && (!('ownerId' in request.resource.data) || request.resource.data.ownerId == '')
+      ) || (
+        isSalesPerson() && request.resource.data.ownerId == request.auth.uid
+      );
+      allow update, delete: if isAdmin() || (
+        isBdm() && (!('ownerId' in resource.data) || resource.data.ownerId == '')
+      ) || (
+        isSalesPerson() && resource.data.ownerId == request.auth.uid
+      );
+    }
+
+    // CRM Leads (Sales Person owns their assigned/created leads; BDM read-only except Won->Advanced & Advanced->Completed)
+    match /crm_leads/{leadId} {
+      allow read: if isAdmin() || isBdm() || (
+        isSalesPerson() && (
+          resource.data.assignedTo == request.auth.uid ||
+          resource.data.createdBy == request.auth.uid
+        )
+      );
+
+      allow create: if (isAdmin() || isBdm() || isSalesPerson())
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0;
+
+      allow update: if isAdmin() || (
+        isSalesPerson() && (
+          resource.data.assignedTo == request.auth.uid ||
+          resource.data.createdBy == request.auth.uid
+        )
+      ) || (
+        isBdm()
+        && resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.stageId == resource.data.stageId
+        && request.resource.data.stageName == resource.data.stageName
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name',
+          'contactName',
+          'company',
+          'email',
+          'phone',
+          'leadStatus',
+          'rating',
+          'priority',
+          'expectedRevenue',
+          'probability',
+          'leadSource',
+          'assignedTo',
+          'assignedToName',
+          'description',
+          'notes',
+          'expectedClosing',
+          'updatedAt'
+        ])
+      ) || (
+        isBdm()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'stageId',
+          'stageName',
+          'isAdvanced',
+          'budgetAmount',
+          'advanceAmount',
+          'advancedAt',
+          'advancedBy',
+          'advancedByName',
+          'isCompleted',
+          'balanceAmount',
+          'completedAt',
+          'completedBy',
+          'completedByName',
+          'leadStatus',
+          'probability',
+          'isLost',
+          'updatedAt'
+        ])
+        && (
+          (
+            resource.data.stageName == 'Won'
+            && request.resource.data.stageName == 'Advanced'
+            && request.resource.data.isAdvanced == true
+            && request.resource.data.budgetAmount is number
+            && request.resource.data.budgetAmount > 0
+            && request.resource.data.advanceAmount is number
+            && request.resource.data.advanceAmount > 0
+            && request.resource.data.advanceAmount <= request.resource.data.budgetAmount
+          ) || (
+            resource.data.stageName == 'Advanced'
+            && request.resource.data.stageName == 'Completed'
+            && request.resource.data.isCompleted == true
+            && request.resource.data.balanceAmount is number
+            && request.resource.data.balanceAmount >= 0
+          )
+        )
+      );
+
+      allow delete: if isAdmin() || (
+        (isBdm() || isSalesPerson()) &&
+        resource.data.createdBy == request.auth.uid
+      );
+    }
+
+    // CRM Chatter & Activity History
+    match /crm_chatter/{chatterId} {
+      allow read: if isCrmUser();
+      allow create: if request.resource.data.senderId == request.auth.uid && (
+        isAdmin() ||
+        isSalesPerson() ||
+        (isBdm() && request.resource.data.type in ['stage_change', 'lead_created'])
+      );
+      allow update: if false;
+      allow delete: if isAdmin() || (
+        (isBdm() || isSalesPerson()) &&
+        get(/databases/$(database)/documents/crm_leads/$(resource.data.leadId)).data.createdBy == request.auth.uid
+      );
+    }
+
+    // Meetings (per-user ownership; Admin can read all)
+    match /meetings/{meetingId} {
+      allow read: if isAdmin() || (isActiveUser() && resource.data.ownerId == request.auth.uid);
+      allow create: if isActiveUser()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0;
+      allow update: if isAdmin() || (isActiveUser() && resource.data.ownerId == request.auth.uid);
+      allow delete: if isAdmin() || (isActiveUser() && resource.data.ownerId == request.auth.uid);
+    }
+
+    // To Do List (per-user ownership; Admin can read all)
+    match /todos/{todoId} {
+      allow read: if isAdmin() || (isActiveUser() && resource.data.ownerId == request.auth.uid);
+      allow create: if isActiveUser()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0;
+      allow update: if isAdmin() || (isActiveUser() && resource.data.ownerId == request.auth.uid);
+      allow delete: if isAdmin() || (isActiveUser() && resource.data.ownerId == request.auth.uid);
+    }
+
+    // BDM Invoices
+    match /invoices/{invoiceId} {
+      allow read, create, update, delete: if isAdmin() || isBdm();
+    }
+
+    // BDM Quotations
+    match /quotations/{quotationId} {
+      allow read, create, update, delete: if isAdmin() || isBdm();
+    }
+
+    // Projects (BDM + future PM integration)
+    match /projects/{projectId} {
+      allow read, create, update, delete: if isAdmin() || isBdm();
+    }
+
+    // Requirements & SRS workflow (BDM + future PM integration)
+    match /requirements/{requirementId} {
+      allow read, create, update, delete: if isAdmin() || isBdm();
+    }
+
+    // BDM Contacts
+    match /contacts/{contactId} {
+      allow read, create, update, delete: if isAdmin() || isBdm();
+    }
+
+    // Deny everything else by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
