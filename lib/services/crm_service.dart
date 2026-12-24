@@ -29,6 +29,7 @@ class CrmService {
     {'name': 'Qualified', 'sequence': 2, 'color': '#F59E0B'},
     {'name': 'Proposition', 'sequence': 3, 'color': '#8B5CF6'},
     {'name': 'Won', 'sequence': 4, 'color': '#10B981'},
+    {'name': 'Lost', 'sequence': 5, 'color': '#EF4444'},
   ];
 
   static bool isBdmOnlyStageName(String name) {
@@ -53,6 +54,26 @@ class CrmService {
           });
         }
         await batch.commit();
+      } else {
+        final hasLost = snap.docs.any(
+          (d) =>
+              ((d.data()['name'] as String?) ?? '').trim().toLowerCase() ==
+              'lost',
+        );
+        if (!hasLost) {
+          var maxSeq = 0;
+          for (final d in snap.docs) {
+            final seq = (d.data()['sequence'] as num?)?.toInt() ?? 0;
+            if (seq > maxSeq) maxSeq = seq;
+          }
+          await _stagesRef.add({
+            'name': 'Lost',
+            'sequence': maxSeq + 1,
+            'color': '#EF4444',
+            'ownerId': user.uid,
+            'createdAt': FieldValue.serverTimestamp(),
+          });
+        }
       }
       return;
     }

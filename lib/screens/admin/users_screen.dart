@@ -789,6 +789,7 @@ class _EditUserDialog extends ConsumerStatefulWidget {
 
 class _EditUserDialogState extends ConsumerState<_EditUserDialog> {
   final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _emailController;
   late final TextEditingController _nameController;
   late UserRole _selectedRole;
   bool _submitting = false;
@@ -797,12 +798,14 @@ class _EditUserDialogState extends ConsumerState<_EditUserDialog> {
   @override
   void initState() {
     super.initState();
+    _emailController = TextEditingController(text: widget.user.email);
     _nameController = TextEditingController(text: widget.user.name);
     _selectedRole = widget.user.role;
   }
 
   @override
   void dispose() {
+    _emailController.dispose();
     _nameController.dispose();
     super.dispose();
   }
@@ -817,6 +820,7 @@ class _EditUserDialogState extends ConsumerState<_EditUserDialog> {
     try {
       await ref.read(userServiceProvider).updateUser(
             uid: widget.user.uid,
+            email: _emailController.text,
             name: _nameController.text,
             role: _selectedRole,
             updatedByUid: widget.currentAdminUid,
@@ -854,11 +858,19 @@ class _EditUserDialogState extends ConsumerState<_EditUserDialog> {
                 const SizedBox(height: 10),
               ],
               TextFormField(
-                initialValue: widget.user.email,
-                enabled: false,
+                controller: _emailController,
+                keyboardType: TextInputType.emailAddress,
                 decoration: const InputDecoration(
-                  labelText: 'Email Address (Read-only)',
+                  labelText: 'Email Address',
                 ),
+                validator: (v) {
+                  final raw = (v ?? '').trim();
+                  if (raw.isEmpty) return 'Email is required';
+                  if (!raw.contains('@') || !raw.contains('.')) {
+                    return 'Enter a valid email address';
+                  }
+                  return null;
+                },
               ),
               const SizedBox(height: 12),
               TextFormField(

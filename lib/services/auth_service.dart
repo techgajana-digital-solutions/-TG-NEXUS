@@ -50,7 +50,17 @@ class AuthService {
       throw const AuthServiceException('Enter your email or username.');
     }
     if (trimmed.contains('@')) {
-      return trimmed.toLowerCase();
+      final lower = trimmed.toLowerCase();
+      try {
+        final aliasSnap =
+            await _firestore.collection('login_lookup').doc(lower).get();
+        final mapped =
+            (aliasSnap.data()?['email'] as String?)?.trim().toLowerCase() ?? '';
+        if (aliasSnap.exists && mapped.isNotEmpty) {
+          return mapped;
+        }
+      } catch (_) {}
+      return lower;
     }
     final key = trimmed.toLowerCase();
     final snap = await _firestore.collection('login_lookup').doc(key).get();
@@ -67,12 +77,38 @@ class AuthService {
     required String email,
     required String password,
   }) async {
+    final resolvedEmail = await _resolveEmailForLogin(email);
     try {
-      final resolvedEmail = await _resolveEmailForLogin(email);
-      final credential = await _auth.signInWithEmailAndPassword(
-        email: resolvedEmail,
-        password: password,
-      );
+      UserCredential credential;
+      try {
+        credential = await _auth.signInWithEmailAndPassword(
+          email: resolvedEmail,
+          password: password,
+        );
+      } on FirebaseAuthException catch (e) {
+        if (e.code == 'internal-error' ||
+            e.code == 'unknown' ||
+            (e.message?.toLowerCase().contains('internal error') ?? false)) {
+          final exactMessage = await _probeExactSignInError(
+            email: resolvedEmail,
+            password: password,
+          );
+          if (exactMessage != null) {
+            throw AuthServiceException(exactMessage);
+          }
+          // Credentials are valid on Firebase REST API; clear stale local SDK
+          // state and retry once on Windows Desktop.
+          try {
+            await _auth.signOut();
+          } catch (_) {}
+          credential = await _auth.signInWithEmailAndPassword(
+            email: resolvedEmail,
+            password: password,
+          );
+        } else {
+          rethrow;
+        }
+      }
       final user = credential.user;
       if (user == null) {
         throw const AuthServiceException('Authentication failed.');
@@ -226,6 +262,9 @@ class AuthService {
         return 'Too many failed attempts. Please wait a moment and try again.';
       case 'network-request-failed':
         return 'Network error. Check your internet connection.';
+      case 'internal-error':
+      case 'unknown':
+        return 'Unable to sign in right now. Please verify your email and password or try again.';
       default:
         return e.message ?? 'Authentication error (${e.code}).';
     }

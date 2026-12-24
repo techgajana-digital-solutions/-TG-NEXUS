@@ -79,7 +79,8 @@ service cloud.firestore {
       allow update: if (
         isAdmin()
         && request.resource.data.uid == resource.data.uid
-        && request.resource.data.email == resource.data.email
+        && request.resource.data.email is string
+        && request.resource.data.email.size() > 3
         && request.resource.data.name is string
         && request.resource.data.name.size() > 0
         && isValidRole(request.resource.data.role)

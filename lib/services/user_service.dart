@@ -173,13 +173,20 @@ class UserService {
 
   Future<void> updateUser({
     required String uid,
+    required String email,
     required String name,
     required UserRole role,
     required String updatedByUid,
   }) async {
     final trimmedName = name.trim();
+    final normalizedEmail = email.trim().toLowerCase();
     if (trimmedName.isEmpty) {
       throw const UserServiceException('Name cannot be empty.');
+    }
+    if (normalizedEmail.isEmpty ||
+        !normalizedEmail.contains('@') ||
+        !normalizedEmail.contains('.')) {
+      throw const UserServiceException('Please enter a valid email address.');
     }
     if (uid == updatedByUid && role != UserRole.admin) {
       throw const UserServiceException(
@@ -187,31 +194,201 @@ class UserService {
       );
     }
 
-    final existingDoc = await _usersRef.doc(uid).get();
-    final oldName = (existingDoc.data()?['name'] as String?)?.trim() ?? '';
-    final email =
-        (existingDoc.data()?['email'] as String?)?.trim().toLowerCase() ?? '';
-
-    final batch = _firestore.batch();
-    batch.update(_usersRef.doc(uid), {
-      'name': trimmedName,
-      'role': role.key,
-      'updatedAt': FieldValue.serverTimestamp(),
-      'updatedBy': updatedByUid,
-    });
-    if (oldName.isNotEmpty &&
-        oldName.toLowerCase() != trimmedName.toLowerCase()) {
-      batch.delete(_lookupRef.doc(oldName.toLowerCase()));
+    final dupCheck =
+        await _usersRef.where('email', isEqualTo: normalizedEmail).get();
+    if (dupCheck.docs.any((d) => d.id != uid)) {
+      throw const UserServiceException(
+        'Another user with this email already exists.',
+      );
     }
-    if (email.isNotEmpty) {
+
+    final existingDoc = await _usersRef.doc(uid).get();
+    final existingData = existingDoc.data() ?? <String, dynamic>{};
+    final oldName = (existingData['name'] as String?)?.trim() ?? '';
+    final oldEmail =
+        (existingData['email'] as String?)?.trim().toLowerCase() ?? '';
+    final emailChanged = normalizedEmail != oldEmail;
+
+    if (!emailChanged) {
+      final batch = _firestore.batch();
+      batch.update(_usersRef.doc(uid), {
+        'name': trimmedName,
+        'role': role.key,
+        'updatedAt': FieldValue.serverTimestamp(),
+        'updatedBy': updatedByUid,
+      });
+      if (oldName.isNotEmpty &&
+          oldName.toLowerCase() != trimmedName.toLowerCase()) {
+        batch.delete(_lookupRef.doc(oldName.toLowerCase()));
+      }
       batch.set(_lookupRef.doc(trimmedName.toLowerCase()), {
-        'email': email,
+        'email': normalizedEmail,
         'uid': uid,
         'name': trimmedName,
         'updatedAt': FieldValue.serverTimestamp(),
       });
+      await batch.commit();
+      return;
     }
-    await batch.commit();
+
+    if (uid == updatedByUid) {
+      throw const UserServiceException(
+        'Cannot change your own signed-in Admin email from here.',
+      );
+    }
+
+    await _provisionEmailAndMigrateUser(
+      oldUid: uid,
+      name: trimmedName,
+      normalizedEmail: normalizedEmail,
+      role: role,
+      existingData: existingData,
+      updatedByUid: updatedByUid,
+      allowAlreadyInUse: false,
+    );
+  }
+
+  Future<void> _provisionEmailAndMigrateUser({
+    required String oldUid,
+    required String name,
+    required String normalizedEmail,
+    required UserRole role,
+    required Map<String, dynamic> existingData,
+    required String updatedByUid,
+    required bool allowAlreadyInUse,
+  }) async {
+    final oldName = (existingData['name'] as String?)?.trim() ?? '';
+    final oldEmail =
+        (existingData['email'] as String?)?.trim().toLowerCase() ?? '';
+    final secondaryAppName =
+        'tg_nexus_user_email_${DateTime.now().microsecondsSinceEpoch}';
+    FirebaseApp? secondaryApp;
+    try {
+      secondaryApp = await Firebase.initializeApp(
+        name: secondaryAppName,
+        options: DefaultFirebaseOptions.currentPlatform,
+      );
+      final secondaryAuth = FirebaseAuth.instanceFor(app: secondaryApp);
+      final credential = await secondaryAuth.createUserWithEmailAndPassword(
+        email: normalizedEmail,
+        password: _generateEphemeralPassword(),
+      );
+      final newFirebaseUser = credential.user;
+      if (newFirebaseUser == null) {
+        throw const UserServiceException(
+          'Failed to create Firebase Authentication account for the email.',
+        );
+      }
+
+      await newFirebaseUser.updateDisplayName(name);
+      await secondaryAuth.sendPasswordResetEmail(email: normalizedEmail);
+
+      final newUid = newFirebaseUser.uid;
+      final batch = _firestore.batch();
+      batch.set(_usersRef.doc(newUid), {
+        'uid': newUid,
+        'name': name,
+        'email': normalizedEmail,
+        'role': role.key,
+        'status': (existingData['status'] as String?) ?? UserStatus.active.key,
+        'passwordSetupStatus': 'pending',
+        'passwordResetSentAt': FieldValue.serverTimestamp(),
+        'createdBy': (existingData['createdBy'] as String?) ?? updatedByUid,
+        'createdAt': existingData['createdAt'] ?? FieldValue.serverTimestamp(),
+        'updatedBy': updatedByUid,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+      batch.delete(_usersRef.doc(oldUid));
+
+      if (oldName.isNotEmpty && oldName.toLowerCase() != name.toLowerCase()) {
+        batch.delete(_lookupRef.doc(oldName.toLowerCase()));
+      }
+      if (oldEmail.isNotEmpty) {
+        batch.delete(_lookupRef.doc(oldEmail));
+      }
+      batch.set(_lookupRef.doc(name.toLowerCase()), {
+        'email': normalizedEmail,
+        'uid': newUid,
+        'name': name,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+
+      final stagesSnap = await _firestore
+          .collection('crm_stages')
+          .where('ownerId', isEqualTo: oldUid)
+          .get();
+      for (final doc in stagesSnap.docs) {
+        batch.update(doc.reference, {'ownerId': newUid});
+      }
+
+      final createdLeadsSnap = await _firestore
+          .collection('crm_leads')
+          .where('createdBy', isEqualTo: oldUid)
+          .get();
+      for (final doc in createdLeadsSnap.docs) {
+        batch.update(doc.reference, {
+          'createdBy': newUid,
+          'createdByName': name,
+        });
+      }
+
+      final assignedLeadsSnap = await _firestore
+          .collection('crm_leads')
+          .where('assignedTo', isEqualTo: oldUid)
+          .get();
+      for (final doc in assignedLeadsSnap.docs) {
+        batch.update(doc.reference, {
+          'assignedTo': newUid,
+          'assignedToName': name,
+        });
+      }
+
+      for (final col in const ['meetings', 'todos', 'quotations']) {
+        final colSnap = await _firestore
+            .collection(col)
+            .where('createdBy', isEqualTo: oldUid)
+            .get();
+        for (final doc in colSnap.docs) {
+          batch.update(doc.reference, {
+            'createdBy': newUid,
+            'createdByName': name,
+          });
+        }
+      }
+
+      await batch.commit();
+    } on FirebaseAuthException catch (e) {
+      if (e.code == 'email-already-in-use') {
+        if (allowAlreadyInUse) {
+          await _primaryAuth.sendPasswordResetEmail(email: normalizedEmail);
+          await _usersRef.doc(oldUid).update({
+            'passwordSetupStatus': 'pending',
+            'passwordResetSentAt': FieldValue.serverTimestamp(),
+            'updatedAt': FieldValue.serverTimestamp(),
+            'updatedBy': updatedByUid,
+          });
+          return;
+        }
+        throw const UserServiceException(
+          'An account with this email already exists in Firebase Authentication.',
+        );
+      }
+      if (e.code == 'invalid-email') {
+        throw const UserServiceException('Please enter a valid email address.');
+      }
+      throw UserServiceException(
+        e.message ?? 'Failed to send setup email (${e.code}).',
+      );
+    } finally {
+      if (secondaryApp != null) {
+        try {
+          await FirebaseAuth.instanceFor(app: secondaryApp).signOut();
+        } catch (_) {}
+        try {
+          await secondaryApp.delete();
+        } catch (_) {}
+      }
+    }
   }
 
   Future<void> toggleUserStatus({
@@ -237,21 +414,20 @@ class UserService {
     required String email,
     required String updatedByUid,
   }) async {
-    try {
-      await _primaryAuth.sendPasswordResetEmail(
-        email: email.trim().toLowerCase(),
-      );
-      await _usersRef.doc(uid).update({
-        'passwordSetupStatus': 'pending',
-        'passwordResetSentAt': FieldValue.serverTimestamp(),
-        'updatedAt': FieldValue.serverTimestamp(),
-        'updatedBy': updatedByUid,
-      });
-    } on FirebaseAuthException catch (e) {
-      throw UserServiceException(
-        e.message ?? 'Failed to send password setup email (${e.code}).',
-      );
-    }
+    final normalizedEmail = email.trim().toLowerCase();
+    final existingDoc = await _usersRef.doc(uid).get();
+    final existingData = existingDoc.data() ?? <String, dynamic>{};
+    final name = (existingData['name'] as String?)?.trim() ?? '';
+    final role = UserRole.fromKey(existingData['role'] as String?);
+    await _provisionEmailAndMigrateUser(
+      oldUid: uid,
+      name: name,
+      normalizedEmail: normalizedEmail,
+      role: role,
+      existingData: existingData,
+      updatedByUid: updatedByUid,
+      allowAlreadyInUse: true,
+    );
   }
 
   Future<void> deleteUser({
