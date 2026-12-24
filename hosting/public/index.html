@@ -34,5 +34,10 @@
     <h1>TG NEXUS</h1>
     <p>Authentication action service is active. Please use the password setup link sent to your email.</p>
   </div>
+  <script>
+    if (window.location.search.includes('oobCode=')) {
+      window.location.replace('/auth-action.html' + window.location.search);
+    }
+  </script>
 </body>
 </html>
