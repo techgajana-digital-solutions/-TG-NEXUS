@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -8,6 +7,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import 'package:tg_nexus/core/utils/formatters.dart';
 import 'package:tg_nexus/models/bdm_models.dart';
+import 'package:tg_nexus/utils/platform_actions.dart';
 
 class PdfService {
   PdfService._();
@@ -66,19 +66,17 @@ class PdfService {
         ),
       );
     } catch (_) {
-      for (final path in const [
+      final bytes = readLocalFileBytesIfExists(const [
         'assets/images/tg logo.jpeg',
         'public/tg-logo.png',
-      ]) {
-        final file = File(path);
-        if (file.existsSync()) {
-          return pw.Image(
-            pw.MemoryImage(file.readAsBytesSync()),
-            width: 48,
-            height: 48,
-            fit: pw.BoxFit.cover,
-          );
-        }
+      ]);
+      if (bytes != null) {
+        return pw.Image(
+          pw.MemoryImage(bytes),
+          width: 48,
+          height: 48,
+          fit: pw.BoxFit.cover,
+        );
       }
     }
     return _buildTgLogoFallback();
