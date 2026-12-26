@@ -45,6 +45,11 @@ enum AdminSection {
     'Read-only view of projects and module progress',
     Icons.folder_copy_rounded,
   ),
+  developers(
+    'Developer List',
+    'View developers, assigned projects, modules, and ratings',
+    Icons.code_rounded,
+  ),
   toDoList(
     'To Do List',
     'Manage personal tasks, priorities, due dates, and completion status',

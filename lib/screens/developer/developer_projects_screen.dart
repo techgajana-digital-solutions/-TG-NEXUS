@@ -294,14 +294,75 @@ class _DeveloperProjectsScreenState
                                       label: m.status.label,
                                       color: m.status.color,
                                     ),
+                                    if (m.developerRating != null) ...[
+                                      const SizedBox(width: 8),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 3,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFFFEF3C7),
+                                          borderRadius:
+                                              BorderRadius.circular(12),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            const Icon(
+                                              Icons.star_rounded,
+                                              size: 15,
+                                              color: Color(0xFFF59E0B),
+                                            ),
+                                            const SizedBox(width: 3),
+                                            Text(
+                                              '${m.developerRating}/5',
+                                              style: const TextStyle(
+                                                fontSize: 11.5,
+                                                fontWeight: FontWeight.w800,
+                                                color: Color(0xFFB45309),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
                                   ],
                                 ),
-                                if (m.description.isNotEmpty) ...[
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    m.description,
-                                    style: const TextStyle(fontSize: 13),
-                                  ),
+                                if (m.requirementPoints.isNotEmpty) ...[
+                                  const SizedBox(height: 10),
+                                  for (var idx = 0;
+                                      idx < m.requirementPoints.length;
+                                      idx++)
+                                    Padding(
+                                      padding: const EdgeInsets.only(bottom: 4),
+                                      child: Row(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          SizedBox(
+                                            width: 22,
+                                            child: Text(
+                                              '${idx + 1}.',
+                                              style: const TextStyle(
+                                                fontSize: 13,
+                                                fontWeight: FontWeight.w700,
+                                                color: AppTheme.primary,
+                                              ),
+                                            ),
+                                          ),
+                                          Expanded(
+                                            child: Text(
+                                              m.requirementPoints[idx],
+                                              style: const TextStyle(
+                                                fontSize: 13,
+                                                height: 1.35,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
                                 ],
                                 if (m.status ==
                                         ProjectModuleStatus.correctionNeeded &&
@@ -508,11 +569,39 @@ class _DeveloperModuleDialogState
               ),
               const Divider(height: 20),
               const Text(
-                'Module Description & Requirements',
+                'Module Points & Requirements',
                 style: TextStyle(fontWeight: FontWeight.w700),
               ),
-              const SizedBox(height: 4),
-              Text(m.description.isEmpty ? '—' : m.description),
+              const SizedBox(height: 6),
+              if (m.requirementPoints.isEmpty)
+                const Text('—')
+              else
+                for (var idx = 0; idx < m.requirementPoints.length; idx++)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SizedBox(
+                          width: 22,
+                          child: Text(
+                            '${idx + 1}.',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: AppTheme.primary,
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          child: Text(
+                            m.requirementPoints[idx],
+                            style: const TextStyle(fontSize: 13, height: 1.35),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
               if (m.instructions.isNotEmpty) ...[
                 const SizedBox(height: 10),
                 const Text(
@@ -580,13 +669,26 @@ class _DeveloperModuleDialogState
               ] else ...[
                 Text(
                   m.status == ProjectModuleStatus.approved
-                      ? 'This module has been approved by ${m.approvedByName}.'
+                      ? 'This module has been approved by ${m.approvedByName}'
+                          '${m.developerRating != null ? ' • Rating: ${m.developerRating}/5 ★' : ''}.'
                       : 'This module is currently awaiting Project Manager review.',
                   style: TextStyle(
                     fontWeight: FontWeight.w700,
                     color: m.status.color,
                   ),
                 ),
+                if (m.status == ProjectModuleStatus.approved &&
+                    m.effectiveApprovalNotes.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    'PM Approval Note: ${m.effectiveApprovalNotes}',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.textPrimary,
+                    ),
+                  ),
+                ],
                 if (m.submissionNotes.isNotEmpty) ...[
                   const SizedBox(height: 6),
                   Text('Submission Notes: ${m.submissionNotes}'),

@@ -89,13 +89,25 @@ final salesPersonsProvider = StreamProvider<List<AppUser>>((ref) {
 // Shared CRM Streams
 final crmStagesStreamProvider = StreamProvider<List<CrmStage>>((ref) {
   final profile = ref.watch(currentUserProfileProvider).value;
-  if (profile == null || !profile.isActive) return Stream.value(const []);
+  if (profile == null ||
+      !profile.isActive ||
+      (profile.role != UserRole.admin &&
+          profile.role != UserRole.bdm &&
+          profile.role != UserRole.salesPerson)) {
+    return Stream.value(const []);
+  }
   return ref.watch(crmServiceProvider).watchStages(profile);
 });
 
 final crmLeadsStreamProvider = StreamProvider<List<CrmLead>>((ref) {
   final profile = ref.watch(currentUserProfileProvider).value;
-  if (profile == null || !profile.isActive) return Stream.value(const []);
+  if (profile == null ||
+      !profile.isActive ||
+      (profile.role != UserRole.admin &&
+          profile.role != UserRole.bdm &&
+          profile.role != UserRole.salesPerson)) {
+    return Stream.value(const []);
+  }
   return ref.watch(crmServiceProvider).watchLeadsForUser(profile);
 });
 

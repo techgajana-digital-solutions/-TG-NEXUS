@@ -11,9 +11,14 @@ import 'package:tg_nexus/widgets/status_badge.dart';
 import 'package:tg_nexus/widgets/table_pagination_bar.dart';
 
 class ProjectsScreen extends ConsumerStatefulWidget {
-  const ProjectsScreen({super.key, required this.currentUser});
+  const ProjectsScreen({
+    super.key,
+    required this.currentUser,
+    this.onExploreDeveloper,
+  });
 
   final AppUser currentUser;
+  final ValueChanged<String>? onExploreDeveloper;
 
   @override
   ConsumerState<ProjectsScreen> createState() => _ProjectsScreenState();
@@ -38,6 +43,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
         builder: (_) => _BdmProjectDetailsPage(
           projectId: project.id,
           isAdmin: widget.currentUser.isAdmin,
+          onExploreDeveloper: widget.onExploreDeveloper,
         ),
       ),
     );
@@ -284,10 +290,95 @@ class _BdmProjectDetailsPage extends ConsumerWidget {
   const _BdmProjectDetailsPage({
     required this.projectId,
     required this.isAdmin,
+    this.onExploreDeveloper,
   });
 
   final String projectId;
   final bool isAdmin;
+  final ValueChanged<String>? onExploreDeveloper;
+
+  Future<void> _showDeveloperQuickView(
+    BuildContext context,
+    ProjectModuleRecord module,
+  ) async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Row(
+          children: [
+            const Icon(Icons.person_outline_rounded, color: AppTheme.primary),
+            const SizedBox(width: 8),
+            Expanded(child: Text(module.assignedDeveloperName)),
+          ],
+        ),
+        content: SizedBox(
+          width: 420,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Module: ${module.title}',
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 6),
+              Text('Status: ${module.displayStatusLabel} (${module.progressPercent}%)'),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFEF3C7),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.star_rounded,
+                      color: Color(0xFFF59E0B),
+                      size: 22,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      module.developerRating != null
+                          ? 'Module Rating: ${module.developerRating} / 5'
+                          : 'Module Rating: Not rated yet',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFFB45309),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (module.effectiveApprovalNotes.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Text(
+                  'PM Note: ${module.effectiveApprovalNotes}',
+                  style: const TextStyle(fontSize: 13),
+                ),
+              ],
+            ],
+          ),
+        ),
+        actions: [
+          OutlinedButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Close'),
+          ),
+          if (onExploreDeveloper != null)
+            ElevatedButton.icon(
+              onPressed: () {
+                Navigator.of(ctx).pop();
+                Navigator.of(context).pop();
+                onExploreDeveloper!(module.assignedDeveloperId);
+              },
+              icon: const Icon(Icons.explore_outlined, size: 17),
+              label: const Text('Explore the Developer'),
+            ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -489,9 +580,31 @@ class _BdmProjectDetailsPage extends ConsumerWidget {
                                           ),
                                         ),
                                         StatusBadge(
-                                          label: m.status.label,
-                                          color: m.status.color,
+                                          label: (!isAdmin &&
+                                                  m.status ==
+                                                      ProjectModuleStatus
+                                                          .approved)
+                                              ? 'Completed'
+                                              : m.displayStatusLabel,
+                                          color: m.displayStatusColor,
                                         ),
+                                        if (isAdmin &&
+                                            m.assignedDeveloperId
+                                                .isNotEmpty) ...[
+                                          const SizedBox(width: 8),
+                                          OutlinedButton.icon(
+                                            onPressed: () =>
+                                                _showDeveloperQuickView(
+                                              context,
+                                              m,
+                                            ),
+                                            icon: const Icon(
+                                              Icons.person_search_outlined,
+                                              size: 16,
+                                            ),
+                                            label: const Text('View Developer'),
+                                          ),
+                                        ],
                                       ],
                                     ),
                                     const SizedBox(height: 6),

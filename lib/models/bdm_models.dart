@@ -830,6 +830,8 @@ class ProjectModuleRecord {
     this.approvedBy = '',
     this.approvedByName = '',
     this.approvedAt,
+    this.approvalNotes = '',
+    this.developerRating,
     this.history = const [],
     this.createdAt,
     this.updatedAt,
@@ -858,9 +860,40 @@ class ProjectModuleRecord {
   final String approvedBy;
   final String approvedByName;
   final DateTime? approvedAt;
+  final String approvalNotes;
+  final int? developerRating;
   final List<ModuleHistoryEntry> history;
   final DateTime? createdAt;
   final DateTime? updatedAt;
+
+  String get displayStatusLabel =>
+      (assignedDeveloperId.trim().isEmpty &&
+              status == ProjectModuleStatus.assigned)
+          ? 'Unassigned'
+          : status.label;
+
+  Color get displayStatusColor =>
+      (assignedDeveloperId.trim().isEmpty &&
+              status == ProjectModuleStatus.assigned)
+          ? const Color(0xFF64748B)
+          : status.color;
+
+  List<String> get requirementPoints => description
+      .split('\n')
+      .map((e) => e.trim())
+      .where((e) => e.isNotEmpty)
+      .toList();
+
+  String get effectiveApprovalNotes {
+    if (approvalNotes.trim().isNotEmpty) return approvalNotes.trim();
+    for (final h in history.reversed) {
+      if (h.action.toLowerCase().contains('approved') &&
+          h.note.trim().isNotEmpty) {
+        return h.note.trim();
+      }
+    }
+    return '';
+  }
 
   factory ProjectModuleRecord.fromFirestore(
     DocumentSnapshot<Map<String, dynamic>> doc,
@@ -892,6 +925,8 @@ class ProjectModuleRecord {
       approvedBy: (d['approvedBy'] as String?) ?? '',
       approvedByName: (d['approvedByName'] as String?) ?? '',
       approvedAt: (d['approvedAt'] as Timestamp?)?.toDate(),
+      approvalNotes: (d['approvalNotes'] as String?) ?? '',
+      developerRating: (d['developerRating'] as num?)?.toInt(),
       history: ((d['history'] as List<dynamic>?) ?? const [])
           .whereType<Map<String, dynamic>>()
           .map(ModuleHistoryEntry.fromMap)

@@ -6,6 +6,7 @@ import 'package:tg_nexus/core/theme/app_theme.dart';
 import 'package:tg_nexus/firebase_options.dart';
 import 'package:tg_nexus/providers/app_providers.dart';
 import 'package:tg_nexus/screens/admin/dashboard_screen.dart';
+import 'package:tg_nexus/screens/admin/developer_list_screen.dart';
 import 'package:tg_nexus/screens/admin/my_expense_screen.dart';
 import 'package:tg_nexus/screens/admin/users_screen.dart';
 import 'package:tg_nexus/screens/bdm/invoices_screen.dart';
@@ -66,10 +67,14 @@ class _AuthGate extends ConsumerStatefulWidget {
 
 class _AuthGateState extends ConsumerState<_AuthGate> {
   AdminSection _currentSection = AdminSection.dashboard;
+  String? _selectedDeveloperId;
 
   Future<void> _handleSignOut() async {
     if (mounted) {
-      setState(() => _currentSection = AdminSection.dashboard);
+      setState(() {
+        _currentSection = AdminSection.dashboard;
+        _selectedDeveloperId = null;
+      });
     }
     await ref.read(authServiceProvider).signOut();
   }
@@ -194,8 +199,16 @@ class _AuthGateState extends ConsumerState<_AuthGate> {
                   QuotationsScreen(currentUser: profile),
                 AdminSection.invoices =>
                   InvoicesScreen(currentUser: profile),
-                AdminSection.projects =>
-                  ProjectsScreen(currentUser: profile),
+                AdminSection.projects => ProjectsScreen(
+                    currentUser: profile,
+                    onExploreDeveloper: (devId) => setState(() {
+                      _selectedDeveloperId = devId;
+                      _currentSection = AdminSection.developers;
+                    }),
+                  ),
+                AdminSection.developers => AdminDeveloperListScreen(
+                    initialDeveloperId: _selectedDeveloperId,
+                  ),
                 AdminSection.toDoList =>
                   TodosScreen(currentUser: profile),
                 AdminSection.meetings =>

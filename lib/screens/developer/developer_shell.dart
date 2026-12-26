@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:tg_nexus/models/app_user.dart';
+import 'package:tg_nexus/screens/developer/developer_dashboard_screen.dart';
 import 'package:tg_nexus/screens/developer/developer_profile_screen.dart';
 import 'package:tg_nexus/screens/developer/developer_projects_screen.dart';
 import 'package:tg_nexus/screens/shared/meetings_screen.dart';
@@ -21,9 +22,15 @@ class DeveloperShell extends StatefulWidget {
 }
 
 class _DeveloperShellState extends State<DeveloperShell> {
-  String _currentKey = 'my_projects';
+  String _currentKey = 'dashboard';
 
   static const _navItems = [
+    RoleNavItem(
+      key: 'dashboard',
+      label: 'Dashboard',
+      subtitle: 'Overview of assigned modules, corrections, meetings, and tasks',
+      icon: Icons.dashboard_rounded,
+    ),
     RoleNavItem(
       key: 'my_projects',
       label: 'My Projects',
@@ -60,12 +67,14 @@ class _DeveloperShellState extends State<DeveloperShell> {
       currentUser: widget.currentUser,
       onSignOut: widget.onSignOut,
       child: switch (_currentKey) {
+        'dashboard' =>
+          DeveloperDashboardScreen(currentUser: widget.currentUser),
         'my_projects' =>
           DeveloperProjectsScreen(currentUser: widget.currentUser),
         'profile' => DeveloperProfileScreen(currentUser: widget.currentUser),
         'meeting' => MeetingsScreen(currentUser: widget.currentUser),
         'todo' => TodosScreen(currentUser: widget.currentUser),
-        _ => DeveloperProjectsScreen(currentUser: widget.currentUser),
+        _ => DeveloperDashboardScreen(currentUser: widget.currentUser),
       },
     );
   }

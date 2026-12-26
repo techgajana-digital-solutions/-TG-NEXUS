@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:tg_nexus/firebase_options.dart';
 import 'package:tg_nexus/models/app_user.dart';
@@ -26,8 +28,20 @@ class AuthService {
   final FirebaseAuth _auth;
   final FirebaseFirestore _firestore;
   final http.Client _httpClient;
+  final StreamController<User?> _windowsAuthController =
+      StreamController<User?>.broadcast();
 
-  Stream<User?> authStateChanges() => _auth.authStateChanges();
+  static bool get _useSafeWindowsAuthStream =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+
+  Stream<User?> authStateChanges() async* {
+    if (_useSafeWindowsAuthStream) {
+      yield _auth.currentUser;
+      yield* _windowsAuthController.stream;
+    } else {
+      yield* _auth.authStateChanges();
+    }
+  }
 
   User? get currentFirebaseUser => _auth.currentUser;
 
@@ -50,17 +64,7 @@ class AuthService {
       throw const AuthServiceException('Enter your email or username.');
     }
     if (trimmed.contains('@')) {
-      final lower = trimmed.toLowerCase();
-      try {
-        final aliasSnap =
-            await _firestore.collection('login_lookup').doc(lower).get();
-        final mapped =
-            (aliasSnap.data()?['email'] as String?)?.trim().toLowerCase() ?? '';
-        if (aliasSnap.exists && mapped.isNotEmpty) {
-          return mapped;
-        }
-      } catch (_) {}
-      return lower;
+      return trimmed.toLowerCase();
     }
     final key = trimmed.toLowerCase();
     final snap = await _firestore.collection('login_lookup').doc(key).get();
@@ -143,10 +147,14 @@ class AuthService {
           }
         }
 
-        await _firestore.collection('users').doc(user.uid).update({
+        _firestore.collection('users').doc(user.uid).update({
           'passwordSetupStatus': 'completed',
           'updatedAt': FieldValue.serverTimestamp(),
-        });
+        }).catchError((_) {});
+      }
+
+      if (_useSafeWindowsAuthStream) {
+        _windowsAuthController.add(user);
       }
 
       return profile;
@@ -244,6 +252,9 @@ class AuthService {
   }
 
   Future<void> signOut() async {
+    if (_useSafeWindowsAuthStream) {
+      _windowsAuthController.add(null);
+    }
     await _auth.signOut();
   }
 

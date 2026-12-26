@@ -96,7 +96,7 @@ void main() {
   });
 
   group('Admin UI & Navigation', () {
-    testWidgets('AdminShell displays 10 sidebar items', (tester) async {
+    testWidgets('AdminShell displays 11 sidebar items', (tester) async {
       tester.view.physicalSize = const Size(1280, 800);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -123,7 +123,7 @@ void main() {
         ),
       );
 
-      expect(AdminSection.values.length, 10);
+      expect(AdminSection.values.length, 11);
       expect(find.text('Dashboard'), findsNWidgets(2));
       expect(find.text('Users'), findsOneWidget);
       expect(find.text('My Expense'), findsOneWidget);
@@ -132,6 +132,7 @@ void main() {
       expect(find.text('Quotations'), findsOneWidget);
       expect(find.text('Invoices'), findsOneWidget);
       expect(find.text('Project List'), findsOneWidget);
+      expect(find.text('Developer List'), findsOneWidget);
       expect(find.text('To Do List'), findsOneWidget);
       expect(find.text('Meeting'), findsOneWidget);
     });

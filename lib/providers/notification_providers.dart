@@ -298,19 +298,29 @@ final appNotificationsProvider = Provider<AppNotificationsSummary>((ref) {
       );
     }
     for (final m in modules) {
-      if (m.status != ProjectModuleStatus.submitted) continue;
-      final eventAt = m.submittedAt ?? m.updatedAt ?? m.createdAt;
+      if (m.status != ProjectModuleStatus.submitted &&
+          m.status != ProjectModuleStatus.inProgress) {
+        continue;
+      }
+      final eventAt = m.updatedAt ?? m.submittedAt ?? m.createdAt;
       if (eventAt == null) continue;
+      final isSubmitted = m.status == ProjectModuleStatus.submitted;
+      final devNote = m.submissionNotes.trim();
       addItem(
         AppNotificationItem(
-          id: 'mod_pm_${m.id}',
+          id: 'mod_pm_${m.id}_${m.status.key}_${m.progressPercent}',
           sectionKey: 'projects',
-          title: 'Module Submitted: ${m.title}',
-          subtitle: '${m.projectName} • By ${m.assignedDeveloperName}',
+          title: isSubmitted
+              ? 'Module Submitted: ${m.title}'
+              : 'Module Progress (${m.progressPercent}%): ${m.title}',
+          subtitle:
+              '${m.projectName} • By ${m.assignedDeveloperName}${!isSubmitted && devNote.isNotEmpty ? ' • $devNote' : ''}',
           timestamp: eventAt,
           isUnread: isUnread('projects', eventAt),
-          icon: Icons.task_alt_rounded,
-          color: const Color(0xFFD97706),
+          icon: isSubmitted ? Icons.task_alt_rounded : Icons.code_rounded,
+          color: isSubmitted
+              ? const Color(0xFFD97706)
+              : const Color(0xFF4F46E5),
         ),
       );
     }
@@ -350,7 +360,9 @@ final appNotificationsProvider = Provider<AppNotificationsSummary>((ref) {
           AppNotificationItem(
             id: 'mod_dev_app_${m.id}',
             sectionKey: 'my_projects',
-            title: 'Module Approved: ${m.title}',
+            title: m.developerRating != null
+                ? 'Module Approved (★ ${m.developerRating}/5): ${m.title}'
+                : 'Module Approved: ${m.title}',
             subtitle: 'Project: ${m.projectName}',
             timestamp: m.approvedAt ?? eventAt,
             isUnread: isUnread('my_projects', m.approvedAt ?? eventAt),

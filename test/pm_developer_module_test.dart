@@ -68,7 +68,7 @@ void main() {
       expect(find.text('To Do List'), findsOneWidget);
     });
 
-    testWidgets('DeveloperShell displays exact 4 sidebar items', (tester) async {
+    testWidgets('DeveloperShell displays exact 5 sidebar items', (tester) async {
       tester.view.physicalSize = const Size(1280, 800);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -80,6 +80,8 @@ void main() {
             projectModulesStreamProvider.overrideWith(
               (ref) => Stream.value(const []),
             ),
+            meetingsStreamProvider.overrideWith((ref) => Stream.value(const [])),
+            todosStreamProvider.overrideWith((ref) => Stream.value(const [])),
           ],
           child: MaterialApp(
             theme: AppTheme.light,
@@ -92,7 +94,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('My Projects'), findsWidgets);
+      expect(find.text('Dashboard'), findsWidgets);
+      expect(find.text('My Projects'), findsOneWidget);
       expect(find.text('My Profile'), findsOneWidget);
       expect(find.text('Meeting'), findsOneWidget);
       expect(find.text('To Do List'), findsOneWidget);

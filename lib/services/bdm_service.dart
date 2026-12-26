@@ -572,6 +572,7 @@ class BdmService {
     required ProjectModuleRecord module,
     required bool approve,
     required String feedbackNotes,
+    int? rating,
     required AppUser pm,
   }) async {
     if (!approve && feedbackNotes.trim().isEmpty) {
@@ -580,11 +581,15 @@ class BdmService {
       );
     }
 
+    final clampedRating =
+        (approve && rating != null) ? rating.clamp(1, 5) : null;
     final nextStatus = approve
         ? ProjectModuleStatus.approved
         : ProjectModuleStatus.correctionNeeded;
     final actionLabel = approve
-        ? 'Approved module'
+        ? (clampedRating != null
+            ? 'Approved module (Rated $clampedRating/5)'
+            : 'Approved module')
         : 'Requested corrections';
 
     final entry = ModuleHistoryEntry(
@@ -607,6 +612,10 @@ class BdmService {
       updates['approvedBy'] = pm.uid;
       updates['approvedByName'] = pm.name;
       updates['approvedAt'] = FieldValue.serverTimestamp();
+      updates['approvalNotes'] = feedbackNotes.trim();
+      if (clampedRating != null) {
+        updates['developerRating'] = clampedRating;
+      }
     } else {
       updates['correctionNotes'] = feedbackNotes.trim();
       updates['correctionRequestedBy'] = pm.uid;

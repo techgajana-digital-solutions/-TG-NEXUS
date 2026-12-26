@@ -495,63 +495,102 @@ class _PmProjectDetailPageState extends ConsumerState<_PmProjectDetailPage> {
     required bool approve,
   }) async {
     final notesCtrl = TextEditingController();
+    int selectedRating = 5;
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(
-          approve
-              ? 'Approve Module: ${module.title}'
-              : 'Send Corrections: ${module.title}',
-        ),
-        content: SizedBox(
-          width: 440,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'Developer: ${module.assignedDeveloperName}',
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-              if (module.submissionNotes.isNotEmpty) ...[
-                const SizedBox(height: 8),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: Text(
+            approve
+                ? 'Approve Module: ${module.title}'
+                : 'Send Corrections: ${module.title}',
+          ),
+          content: SizedBox(
+            width: 440,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
                 Text(
-                  'Developer Notes: ${module.submissionNotes}',
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    color: AppTheme.textSecondary,
+                  'Developer: ${module.assignedDeveloperName}',
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                if (module.submissionNotes.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    'Developer Notes: ${module.submissionNotes}',
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      color: AppTheme.textSecondary,
+                    ),
+                  ),
+                ],
+                if (approve) ...[
+                  const SizedBox(height: 14),
+                  const Text(
+                    'Developer Rating *',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      for (var star = 1; star <= 5; star++)
+                        IconButton(
+                          tooltip: '$star Star${star > 1 ? 's' : ''}',
+                          onPressed: () =>
+                              setLocal(() => selectedRating = star),
+                          icon: Icon(
+                            star <= selectedRating
+                                ? Icons.star_rounded
+                                : Icons.star_border_rounded,
+                            color: const Color(0xFFF59E0B),
+                            size: 28,
+                          ),
+                        ),
+                      const SizedBox(width: 8),
+                      Text(
+                        '$selectedRating / 5',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFFB45309),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 12),
+                TextField(
+                  controller: notesCtrl,
+                  maxLines: 3,
+                  decoration: InputDecoration(
+                    labelText: approve
+                        ? 'Approval Notes (Optional)'
+                        : 'Correction Instructions *',
+                    hintText: approve
+                        ? 'e.g. Tested and meets requirements'
+                        : 'Specify what needs to be fixed before resubmission',
                   ),
                 ),
               ],
-              const SizedBox(height: 12),
-              TextField(
-                controller: notesCtrl,
-                maxLines: 3,
-                decoration: InputDecoration(
-                  labelText: approve
-                      ? 'Approval Notes (Optional)'
-                      : 'Correction Instructions *',
-                  hintText: approve
-                      ? 'e.g. Tested and meets SRS requirements'
-                      : 'Specify what needs to be fixed before resubmission',
-                ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          OutlinedButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: approve ? AppTheme.success : AppTheme.danger,
             ),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(approve ? 'Approve Module' : 'Send Corrections'),
           ),
-        ],
+          actions: [
+            OutlinedButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: approve ? AppTheme.success : AppTheme.danger,
+              ),
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: Text(approve ? 'Approve Module' : 'Send Corrections'),
+            ),
+          ],
+        ),
       ),
     );
     if (confirmed != true) {
@@ -563,11 +602,12 @@ class _PmProjectDetailPageState extends ConsumerState<_PmProjectDetailPage> {
             module: module,
             approve: approve,
             feedbackNotes: notesCtrl.text,
+            rating: approve ? selectedRating : null,
             pm: widget.currentUser,
           );
       _toast(
         approve
-            ? 'Module "${module.title}" approved.'
+            ? 'Module "${module.title}" approved ($selectedRating/5 stars).'
             : 'Correction request sent to ${module.assignedDeveloperName}.',
       );
     } on BdmServiceException catch (e) {
@@ -793,9 +833,42 @@ class _PmProjectDetailPageState extends ConsumerState<_PmProjectDetailPage> {
                                           ),
                                         ),
                                         StatusBadge(
-                                          label: m.status.label,
-                                          color: m.status.color,
+                                          label: m.displayStatusLabel,
+                                          color: m.displayStatusColor,
                                         ),
+                                        if (m.developerRating != null) ...[
+                                          const SizedBox(width: 8),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                              vertical: 3,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: const Color(0xFFFEF3C7),
+                                              borderRadius:
+                                                  BorderRadius.circular(12),
+                                            ),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                const Icon(
+                                                  Icons.star_rounded,
+                                                  size: 15,
+                                                  color: Color(0xFFF59E0B),
+                                                ),
+                                                const SizedBox(width: 3),
+                                                Text(
+                                                  '${m.developerRating}/5',
+                                                  style: const TextStyle(
+                                                    fontSize: 11.5,
+                                                    fontWeight: FontWeight.w800,
+                                                    color: Color(0xFFB45309),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
                                       ],
                                     ),
                                     const SizedBox(height: 6),
@@ -808,12 +881,40 @@ class _PmProjectDetailPageState extends ConsumerState<_PmProjectDetailPage> {
                                         color: AppTheme.textSecondary,
                                       ),
                                     ),
-                                    if (m.description.isNotEmpty) ...[
-                                      const SizedBox(height: 6),
-                                      Text(
-                                        m.description,
-                                        style: const TextStyle(fontSize: 13),
-                                      ),
+                                    if (m.requirementPoints.isNotEmpty) ...[
+                                      const SizedBox(height: 8),
+                                      for (var idx = 0;
+                                          idx < m.requirementPoints.length;
+                                          idx++)
+                                        Padding(
+                                          padding:
+                                              const EdgeInsets.only(bottom: 3),
+                                          child: Row(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              SizedBox(
+                                                width: 22,
+                                                child: Text(
+                                                  '${idx + 1}.',
+                                                  style: const TextStyle(
+                                                    fontSize: 13,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: AppTheme.primary,
+                                                  ),
+                                                ),
+                                              ),
+                                              Expanded(
+                                                child: Text(
+                                                  m.requirementPoints[idx],
+                                                  style: const TextStyle(
+                                                    fontSize: 13,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
                                     ],
                                     if (m.submissionNotes.isNotEmpty) ...[
                                       const SizedBox(height: 6),
