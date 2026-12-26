@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:tg_nexus/core/constants/roles.dart';
@@ -10,6 +8,7 @@ import 'package:tg_nexus/models/bdm_models.dart';
 import 'package:tg_nexus/providers/app_providers.dart';
 import 'package:tg_nexus/services/bdm_service.dart';
 import 'package:tg_nexus/services/pdf_service.dart';
+import 'package:tg_nexus/utils/platform_actions.dart';
 import 'package:tg_nexus/widgets/confirm_dialog.dart';
 import 'package:tg_nexus/widgets/empty_state.dart';
 import 'package:tg_nexus/widgets/full_width_table.dart';
@@ -118,44 +117,21 @@ class _QuotationsScreenState extends ConsumerState<QuotationsScreen>
   Future<void> _sendToClient(QuotationRecord quo) async {
     try {
       final bytes = await PdfService.buildQuotationPdfBytes(quo);
-      final safeName = quo.quotationNumber.replaceAll(RegExp(r'[/\\:*?"<>|]'), '-');
-      final userProfile = Platform.environment['USERPROFILE'];
-      Directory targetDir = Directory.systemTemp;
-      if (userProfile != null && userProfile.isNotEmpty) {
-        final downloadsDir = Directory('$userProfile\\Downloads');
-        if (await downloadsDir.exists()) {
-          targetDir = downloadsDir;
-        }
-      }
-      final file = File('${targetDir.path}\\$safeName.pdf');
-      await file.writeAsBytes(bytes);
-      final savedPath = file.path;
-
-      // Copy PDF to Windows clipboard and open WhatsApp Web directly in parallel
-      // (using web.whatsapp.com/send skips the slow wa.me redirect).
-      final escapedPath = savedPath.replaceAll("'", "''");
+      final safeName =
+          quo.quotationNumber.replaceAll(RegExp(r'[/\\:*?"<>|]'), '-');
       final digits = quo.customerPhone.replaceAll(RegExp(r'[^0-9]'), '');
       final phone = digits.length == 10 ? '91$digits' : digits;
-      final waUrl = phone.isNotEmpty
-          ? 'https://web.whatsapp.com/send?phone=$phone'
-          : 'https://web.whatsapp.com/';
 
       _pendingWhatsAppQuotation = quo;
 
-      await Future.wait([
-        Process.run('powershell', [
-          '-NoProfile',
-          '-Command',
-          "Set-Clipboard -Path '$escapedPath'",
-        ]),
-        Process.start(
-          'cmd',
-          ['/c', 'start', '', waUrl],
-        ),
-      ]);
+      await sendQuotationOnWhatsAppPlatform(
+        pdfBytes: bytes,
+        safeName: safeName,
+        phone: phone,
+      );
 
       _toast(
-        'Client WhatsApp opened & PDF copied ($safeName.pdf). Press Ctrl+V to paste and send.',
+        'Client WhatsApp opened & PDF ready ($safeName.pdf).',
       );
     } catch (e) {
       _pendingWhatsAppQuotation = null;
