@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:tg_nexus/core/theme/app_theme.dart';
 import 'package:tg_nexus/models/app_user.dart';
+import 'package:tg_nexus/widgets/notifications_panel.dart';
 import 'package:tg_nexus/widgets/tg_logo.dart';
 
 enum AdminSection {
@@ -33,6 +34,26 @@ enum AdminSection {
     'Quotations',
     'Review, accept, or reject quotations sent by BDM',
     Icons.request_quote_rounded,
+  ),
+  invoices(
+    'Invoices',
+    'Read-only view of invoices created by BDM',
+    Icons.receipt_outlined,
+  ),
+  projects(
+    'Project List',
+    'Read-only view of projects and module progress',
+    Icons.folder_copy_rounded,
+  ),
+  toDoList(
+    'To Do List',
+    'Manage personal tasks, priorities, due dates, and completion status',
+    Icons.checklist_rounded,
+  ),
+  meetings(
+    'Meeting',
+    'View team meetings and join scheduled meeting links',
+    Icons.video_call_rounded,
   );
 
   const AdminSection(this.label, this.subtitle, this.icon);
@@ -104,11 +125,27 @@ class _AdminShellState extends State<AdminShell> {
                           ),
                         ),
                       for (final section in AdminSection.values)
-                        _SidebarItem(
-                          section: section,
-                          selected: section == widget.currentSection,
-                          compact: compact,
-                          onTap: () => widget.onSelectSection(section),
+                        SafeNotificationsBuilder(
+                          builder: (ctx, summary) {
+                            final rawCount =
+                                summary.badgeCounts[section.name] ?? 0;
+                            final count =
+                                section == widget.currentSection ? 0 : rawCount;
+                            return _SidebarItem(
+                              section: section,
+                              selected: section == widget.currentSection,
+                              compact: compact,
+                              unreadCount: count,
+                              onTap: () {
+                                markSectionSeenSafely(
+                                  ctx,
+                                  widget.currentUser.uid,
+                                  section.name,
+                                );
+                                widget.onSelectSection(section);
+                              },
+                            );
+                          },
                         ),
                     ],
                   ),
@@ -222,6 +259,18 @@ class _AdminShellState extends State<AdminShell> {
               ],
             ),
           ),
+          NotificationBellButton(
+            currentUser: widget.currentUser,
+            onNavigateSection: (key) {
+              for (final s in AdminSection.values) {
+                if (s.name == key) {
+                  widget.onSelectSection(s);
+                  break;
+                }
+              }
+            },
+          ),
+          const SizedBox(width: 10),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(
@@ -336,12 +385,14 @@ class _SidebarItem extends StatelessWidget {
     required this.section,
     required this.selected,
     required this.compact,
+    this.unreadCount = 0,
     required this.onTap,
   });
 
   final AdminSection section;
   final bool selected;
   final bool compact;
+  final int unreadCount;
   final VoidCallback onTap;
 
   @override
@@ -381,6 +432,17 @@ class _SidebarItem extends StatelessWidget {
                               selected ? FontWeight.w600 : FontWeight.w500,
                           fontSize: 13.5,
                         ),
+                      ),
+                    ),
+                    SidebarUnreadBadge(count: unreadCount),
+                  ] else if (unreadCount > 0) ...[
+                    Container(
+                      width: 7,
+                      height: 7,
+                      margin: const EdgeInsets.only(left: 2),
+                      decoration: const BoxDecoration(
+                        color: AppTheme.danger,
+                        shape: BoxShape.circle,
                       ),
                     ),
                   ],

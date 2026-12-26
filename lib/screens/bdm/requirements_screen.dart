@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:tg_nexus/core/theme/app_theme.dart';
-import 'package:tg_nexus/core/utils/formatters.dart';
 import 'package:tg_nexus/models/app_user.dart';
 import 'package:tg_nexus/models/bdm_models.dart';
 import 'package:tg_nexus/providers/app_providers.dart';
@@ -9,6 +8,7 @@ import 'package:tg_nexus/services/bdm_service.dart';
 import 'package:tg_nexus/widgets/confirm_dialog.dart';
 import 'package:tg_nexus/widgets/empty_state.dart';
 import 'package:tg_nexus/widgets/full_width_table.dart';
+import 'package:tg_nexus/widgets/requirement_document_view.dart';
 import 'package:tg_nexus/widgets/status_badge.dart';
 import 'package:tg_nexus/widgets/table_pagination_bar.dart';
 
@@ -25,7 +25,6 @@ class _RequirementsScreenState extends ConsumerState<RequirementsScreen> {
   static const int _rowsPerPage = 10;
   final _searchCtrl = TextEditingController();
   String _search = '';
-  RequirementStatus? _statusFilter;
   int _currentPage = 0;
 
   @override
@@ -70,102 +69,48 @@ class _RequirementsScreenState extends ConsumerState<RequirementsScreen> {
   Future<void> _openDetails(RequirementRecord req) async {
     await showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(req.title),
-        content: SizedBox(
-          width: 560,
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                StatusBadge(label: req.status.label, color: req.status.color),
-                const SizedBox(height: 12),
-                Text(
-                  'Client: ${req.clientName} (${req.companyName})',
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-                if (req.clientPhone.isNotEmpty || req.clientEmail.isNotEmpty)
-                  Text(
-                    '${req.clientPhone} • ${req.clientEmail}',
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      color: AppTheme.textSecondary,
-                    ),
-                  ),
-                if ((req.projectName ?? '').isNotEmpty) ...[
-                  const SizedBox(height: 6),
-                  Text('Linked Project: ${req.projectName}'),
-                ],
-                const Divider(height: 20),
-                const Text(
-                  'Requirement Description',
-                  style: TextStyle(fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 4),
-                Text(req.description.isEmpty ? '—' : req.description),
-                const SizedBox(height: 12),
-                const Text(
-                  'Scope & Deliverables',
-                  style: TextStyle(fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 4),
-                Text(req.scope.isEmpty ? '—' : req.scope),
-                const Divider(height: 20),
-                const Text(
-                  'Returned SRS from Project Manager',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.primary,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: AppTheme.surfaceSubtle,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: AppTheme.border),
-                  ),
-                  child: req.hasSrs
-                      ? Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if ((req.srsSubmittedBy ?? '').isNotEmpty)
-                              Text(
-                                'Submitted by ${req.srsSubmittedBy} '
-                                '${req.srsSubmittedAt != null ? "on ${AppFormatters.dateTime(req.srsSubmittedAt!)}" : ""}',
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: AppTheme.textSecondary,
-                                ),
-                              ),
-                            const SizedBox(height: 6),
-                            Text(
-                              req.srsContent ?? req.srsSummary ?? 'SRS Ready',
-                              style: const TextStyle(fontSize: 13),
-                            ),
-                          ],
-                        )
-                      : const Text(
-                          'Awaiting Project Manager review and SRS submission.',
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: AppTheme.textMuted,
-                          ),
+      builder: (ctx) => Dialog(
+        backgroundColor: AppTheme.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        child: SizedBox(
+          width: 740,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 14, 12, 14),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        req.title,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
                         ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.of(ctx).pop(),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+              const Divider(height: 1),
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(20),
+                  child: RequirementDocumentView(
+                    requirement: req,
+                    statusLabel: 'Successfully Sent',
+                    statusColor: AppTheme.success,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
-        actions: [
-          ElevatedButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Close'),
-          ),
-        ],
       ),
     );
   }
@@ -234,32 +179,6 @@ class _RequirementsScreenState extends ConsumerState<RequirementsScreen> {
                     ),
                   ),
                 ),
-                SizedBox(
-                  width: 195,
-                  child: DropdownButtonFormField<RequirementStatus?>(
-                    isExpanded: true,
-                    initialValue: _statusFilter,
-                    decoration: const InputDecoration(labelText: 'Status'),
-                    items: [
-                      const DropdownMenuItem<RequirementStatus?>(
-                        value: null,
-                        child: Text(
-                          'All Statuses',
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      for (final s in RequirementStatus.values)
-                        DropdownMenuItem(
-                          value: s,
-                          child: Text(s.label, overflow: TextOverflow.ellipsis),
-                        ),
-                    ],
-                    onChanged: (v) => setState(() {
-                      _statusFilter = v;
-                      _currentPage = 0;
-                    }),
-                  ),
-                ),
                 ElevatedButton.icon(
                   onPressed: () => _openForm(projects: projects),
                   icon: const Icon(Icons.add_rounded, size: 18),
@@ -287,13 +206,10 @@ class _RequirementsScreenState extends ConsumerState<RequirementsScreen> {
                 data: (reqs) {
                   final filtered = reqs.where((r) {
                     final q = _search.trim().toLowerCase();
-                    final matchesSearch = q.isEmpty ||
+                    return q.isEmpty ||
                         r.title.toLowerCase().contains(q) ||
                         r.clientName.toLowerCase().contains(q) ||
                         r.companyName.toLowerCase().contains(q);
-                    final matchesStatus =
-                        _statusFilter == null || r.status == _statusFilter;
-                    return matchesSearch && matchesStatus;
                   }).toList();
 
                   if (filtered.isEmpty) {
@@ -301,7 +217,7 @@ class _RequirementsScreenState extends ConsumerState<RequirementsScreen> {
                       icon: Icons.description_rounded,
                       title: 'No requirements submitted yet',
                       message:
-                          'Submit a client requirement to the Project Manager to initiate SRS preparation.',
+                          'Submit a client requirement to share it with the Project Manager.',
                       action: ElevatedButton.icon(
                         onPressed: () => _openForm(projects: projects),
                         icon: const Icon(Icons.add_rounded, size: 18),
@@ -333,7 +249,6 @@ class _RequirementsScreenState extends ConsumerState<RequirementsScreen> {
                                   DataColumn(label: Text('CLIENT')),
                                   DataColumn(label: Text('PROJECT')),
                                   DataColumn(label: Text('STATUS')),
-                                  DataColumn(label: Text('SRS')),
                                   DataColumn(label: Text('ACTIONS')),
                                 ],
                                 rows: [
@@ -357,19 +272,9 @@ class _RequirementsScreenState extends ConsumerState<RequirementsScreen> {
                                           ),
                                         ),
                                         DataCell(
-                                          StatusBadge(
-                                            label: r.status.label,
-                                            color: r.status.color,
-                                          ),
-                                        ),
-                                        DataCell(
-                                          StatusBadge(
-                                            label: r.hasSrs
-                                                ? 'SRS Ready'
-                                                : 'Pending PM',
-                                            color: r.hasSrs
-                                                ? AppTheme.success
-                                                : AppTheme.textMuted,
+                                          const StatusBadge(
+                                            label: 'Successfully Sent',
+                                            color: AppTheme.success,
                                           ),
                                         ),
                                         DataCell(
@@ -377,7 +282,7 @@ class _RequirementsScreenState extends ConsumerState<RequirementsScreen> {
                                             mainAxisSize: MainAxisSize.min,
                                             children: [
                                               IconButton(
-                                                tooltip: 'View Requirement & SRS',
+                                                tooltip: 'View Requirement',
                                                 onPressed: () =>
                                                     _openDetails(r),
                                                 icon: const Icon(
@@ -458,7 +363,7 @@ class _RequirementFormDialogState
   late final TextEditingController _companyCtrl;
   late final TextEditingController _phoneCtrl;
   late final TextEditingController _emailCtrl;
-  late final TextEditingController _descCtrl;
+  late final List<TextEditingController> _pointCtrls;
   late final TextEditingController _scopeCtrl;
 
   String? _projectId;
@@ -477,7 +382,14 @@ class _RequirementFormDialogState
     _companyCtrl = TextEditingController(text: e?.companyName ?? '');
     _phoneCtrl = TextEditingController(text: e?.clientPhone ?? '');
     _emailCtrl = TextEditingController(text: e?.clientEmail ?? '');
-    _descCtrl = TextEditingController(text: e?.description ?? '');
+    final existingPoints = (e?.description ?? '')
+        .split('\n')
+        .map((line) => line.trim())
+        .where((line) => line.isNotEmpty)
+        .toList();
+    _pointCtrls = existingPoints.isNotEmpty
+        ? existingPoints.map((p) => TextEditingController(text: p)).toList()
+        : [TextEditingController()];
     _scopeCtrl = TextEditingController(text: e?.scope ?? '');
     _projectId = e?.projectId;
     _projectName = e?.projectName;
@@ -490,7 +402,9 @@ class _RequirementFormDialogState
     _companyCtrl.dispose();
     _phoneCtrl.dispose();
     _emailCtrl.dispose();
-    _descCtrl.dispose();
+    for (final c in _pointCtrls) {
+      c.dispose();
+    }
     _scopeCtrl.dispose();
     super.dispose();
   }
@@ -502,6 +416,11 @@ class _RequirementFormDialogState
       _error = null;
     });
 
+    final joinedPoints = _pointCtrls
+        .map((c) => c.text.trim())
+        .where((p) => p.isNotEmpty)
+        .join('\n');
+
     try {
       await ref.read(bdmServiceProvider).saveRequirement(
             existingId: widget.existing?.id,
@@ -510,7 +429,7 @@ class _RequirementFormDialogState
             clientEmail: _emailCtrl.text,
             clientPhone: _phoneCtrl.text,
             companyName: _companyCtrl.text,
-            description: _descCtrl.text,
+            description: joinedPoints,
             scope: _scopeCtrl.text,
             actor: widget.currentUser,
             projectId: _projectId,
@@ -632,15 +551,56 @@ class _RequirementFormDialogState
                     },
                   ),
                 ],
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _descCtrl,
-                  maxLines: 3,
-                  decoration: const InputDecoration(
-                    labelText: 'Requirement Description',
-                  ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    const Text(
+                      'Requirement Points',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    const Spacer(),
+                    TextButton.icon(
+                      onPressed: () => setState(
+                        () => _pointCtrls.add(TextEditingController()),
+                      ),
+                      icon: const Icon(Icons.add_rounded, size: 18),
+                      label: const Text('Add Point'),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 6),
+                for (var i = 0; i < _pointCtrls.length; i++)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: TextFormField(
+                            controller: _pointCtrls[i],
+                            decoration: InputDecoration(
+                              labelText: 'Point ${i + 1}',
+                              hintText: 'Enter requirement point...',
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Remove Point',
+                          onPressed: _pointCtrls.length > 1
+                              ? () => setState(() {
+                                    _pointCtrls[i].dispose();
+                                    _pointCtrls.removeAt(i);
+                                  })
+                              : null,
+                          icon: const Icon(
+                            Icons.remove_circle_outline,
+                            size: 18,
+                            color: AppTheme.danger,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                const SizedBox(height: 8),
                 TextFormField(
                   controller: _scopeCtrl,
                   maxLines: 3,

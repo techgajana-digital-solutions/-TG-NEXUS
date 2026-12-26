@@ -5,8 +5,6 @@ import 'package:tg_nexus/core/utils/formatters.dart';
 import 'package:tg_nexus/models/app_user.dart';
 import 'package:tg_nexus/models/bdm_models.dart';
 import 'package:tg_nexus/providers/app_providers.dart';
-import 'package:tg_nexus/services/bdm_service.dart';
-import 'package:tg_nexus/widgets/confirm_dialog.dart';
 import 'package:tg_nexus/widgets/empty_state.dart';
 import 'package:tg_nexus/widgets/full_width_table.dart';
 import 'package:tg_nexus/widgets/status_badge.dart';
@@ -34,59 +32,91 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
     super.dispose();
   }
 
-  void _toast(String msg, {bool isError = false}) {
-    if (!mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
-    messenger.clearSnackBars();
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(msg),
-        backgroundColor: isError ? AppTheme.danger : AppTheme.success,
-        duration: const Duration(seconds: 3),
-      ),
-    );
-  }
-
-  Future<void> _openForm({
-    ProjectRecord? existing,
-    List<RequirementRecord> requirements = const [],
-  }) async {
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => _ProjectFormDialog(
-        currentUser: widget.currentUser,
-        existing: existing,
-        requirements: requirements,
-        onSaved: (isEdit) => _toast(
-          isEdit ? 'Project updated in Firestore.' : 'Project created.',
+  Future<void> _viewProjectDetails(ProjectRecord project) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => _BdmProjectDetailsPage(
+          projectId: project.id,
+          isAdmin: widget.currentUser.isAdmin,
         ),
       ),
     );
   }
 
-  Future<void> _deleteProject(ProjectRecord project) async {
-    final confirmed = await showConfirmDialog(
-      context: context,
-      title: 'Delete Project',
-      message: 'Permanently delete project "${project.name}" from Firestore?',
-      confirmLabel: 'Delete',
-      isDestructive: true,
+  DataRow _buildReadOnlyRow(
+    ProjectRecord p,
+    List<ProjectModuleRecord> allModules,
+  ) {
+    final pMods = allModules.where((m) => m.projectId == p.id).toList();
+    final completedCount =
+        pMods.where((m) => m.status == ProjectModuleStatus.approved).length;
+    final pendingCount = pMods.length - completedCount;
+
+    return DataRow(
+      cells: [
+        DataCell(
+          InkWell(
+            onTap: () => _viewProjectDetails(p),
+            child: Text(
+              p.name,
+              style: const TextStyle(
+                fontWeight: FontWeight.w700,
+                color: AppTheme.primary,
+              ),
+            ),
+          ),
+        ),
+        DataCell(Text(p.clientName)),
+        DataCell(
+          Text(
+            (p.requirementTitle ?? '').isEmpty ? '—' : p.requirementTitle!,
+          ),
+        ),
+        DataCell(
+          Text(
+            pMods.isEmpty
+                ? 'No modules yet'
+                : '$completedCount/${pMods.length} completed'
+                    '${pendingCount > 0 ? ' ($pendingCount pending)' : ''}',
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              color: pendingCount > 0 ? AppTheme.warning : AppTheme.success,
+            ),
+          ),
+        ),
+        DataCell(
+          Text(
+            AppFormatters.currency(p.budget),
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+        ),
+        DataCell(
+          StatusBadge(
+            label: p.status.label,
+            color: p.status.color,
+          ),
+        ),
+        DataCell(
+          IconButton(
+            tooltip: 'View Project & Modules',
+            onPressed: () => _viewProjectDetails(p),
+            icon: const Icon(
+              Icons.visibility_outlined,
+              size: 19,
+              color: AppTheme.primary,
+            ),
+          ),
+        ),
+      ],
     );
-    if (!confirmed) return;
-    try {
-      await ref.read(bdmServiceProvider).deleteProject(project.id);
-      _toast('Project "${project.name}" deleted.');
-    } catch (e) {
-      _toast('Failed to delete project: $e', isError: true);
-    }
   }
 
   @override
   Widget build(BuildContext context) {
     final projectsAsync = ref.watch(projectsStreamProvider);
-    final reqs =
-        ref.watch(requirementsStreamProvider).value ?? const <RequirementRecord>[];
+    final modules = ref.watch(projectModulesStreamProvider).value ??
+        const <ProjectModuleRecord>[];
 
     return Padding(
       padding: const EdgeInsets.all(AppTheme.pagePadding),
@@ -155,10 +185,9 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
                     }),
                   ),
                 ),
-                ElevatedButton.icon(
-                  onPressed: () => _openForm(requirements: reqs),
-                  icon: const Icon(Icons.add_rounded, size: 18),
-                  label: const Text('New Project'),
+                const Chip(
+                  avatar: Icon(Icons.visibility_outlined, size: 16),
+                  label: Text('Read-only (Managed by Project Manager)'),
                 ),
               ],
             ),
@@ -191,16 +220,11 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
                   }).toList();
 
                   if (filtered.isEmpty) {
-                    return EmptyState(
+                    return const EmptyState(
                       icon: Icons.folder_copy_rounded,
                       title: 'No projects found',
                       message:
-                          'Create a project and link it to a client & requirement.',
-                      action: ElevatedButton.icon(
-                        onPressed: () => _openForm(requirements: reqs),
-                        icon: const Icon(Icons.add_rounded, size: 18),
-                        label: const Text('New Project'),
-                      ),
+                          'Projects created by the Project Manager will appear here.',
                     );
                   }
 
@@ -217,86 +241,26 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
                     children: [
                       Expanded(
                         child: FullWidthTableContainer(
-                          minWidth: 940,
+                          minWidth: 960,
                           child: DataTable(
-                                headingRowColor: WidgetStateProperty.all(
-                                  AppTheme.surfaceSubtle,
-                                ),
-                                columns: const [
-                                  DataColumn(label: Text('PROJECT NAME')),
-                                  DataColumn(label: Text('CLIENT')),
-                                  DataColumn(label: Text('REQUIREMENT')),
-                                  DataColumn(label: Text('BUDGET')),
-                                  DataColumn(label: Text('STATUS')),
-                                  DataColumn(label: Text('ACTIONS')),
-                                ],
-                                rows: [
-                                  for (final p in pageItems)
-                                    DataRow(
-                                      cells: [
-                                        DataCell(
-                                          Text(
-                                            p.name,
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                        ),
-                                        DataCell(Text(p.clientName)),
-                                        DataCell(
-                                          Text(
-                                            (p.requirementTitle ?? '').isEmpty
-                                                ? '—'
-                                                : p.requirementTitle!,
-                                          ),
-                                        ),
-                                        DataCell(
-                                          Text(
-                                            AppFormatters.currency(p.budget),
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                          ),
-                                        ),
-                                        DataCell(
-                                          StatusBadge(
-                                            label: p.status.label,
-                                            color: p.status.color,
-                                          ),
-                                        ),
-                                        DataCell(
-                                          Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              IconButton(
-                                                tooltip: 'Edit Project',
-                                                onPressed: () => _openForm(
-                                                  existing: p,
-                                                  requirements: reqs,
-                                                ),
-                                                icon: const Icon(
-                                                  Icons.edit_outlined,
-                                                  size: 19,
-                                                ),
-                                              ),
-                                              IconButton(
-                                                tooltip: 'Delete Project',
-                                                onPressed: () =>
-                                                    _deleteProject(p),
-                                                icon: const Icon(
-                                                  Icons.delete_outline_rounded,
-                                                  size: 19,
-                                                  color: AppTheme.danger,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                ],
-                              ),
+                            headingRowColor: WidgetStateProperty.all(
+                              AppTheme.surfaceSubtle,
+                            ),
+                            columns: const [
+                              DataColumn(label: Text('PROJECT NAME')),
+                              DataColumn(label: Text('CLIENT')),
+                              DataColumn(label: Text('REQUIREMENT')),
+                              DataColumn(label: Text('MODULES')),
+                              DataColumn(label: Text('BUDGET')),
+                              DataColumn(label: Text('STATUS')),
+                              DataColumn(label: Text('ACTIONS')),
+                            ],
+                            rows: [
+                              for (final p in pageItems)
+                                _buildReadOnlyRow(p, modules),
+                            ],
                           ),
+                        ),
                       ),
                       TablePaginationBar(
                         totalItems: filtered.length,
@@ -316,236 +280,309 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
   }
 }
 
-class _ProjectFormDialog extends ConsumerStatefulWidget {
-  const _ProjectFormDialog({
-    required this.currentUser,
-    this.existing,
-    required this.requirements,
-    required this.onSaved,
+class _BdmProjectDetailsPage extends ConsumerWidget {
+  const _BdmProjectDetailsPage({
+    required this.projectId,
+    required this.isAdmin,
   });
 
-  final AppUser currentUser;
-  final ProjectRecord? existing;
-  final List<RequirementRecord> requirements;
-  final ValueChanged<bool> onSaved;
+  final String projectId;
+  final bool isAdmin;
 
   @override
-  ConsumerState<_ProjectFormDialog> createState() => _ProjectFormDialogState();
+  Widget build(BuildContext context, WidgetRef ref) {
+    final projects =
+        ref.watch(projectsStreamProvider).value ?? const <ProjectRecord>[];
+    final project = projects.cast<ProjectRecord?>().firstWhere(
+          (p) => p?.id == projectId,
+          orElse: () => null,
+        );
+    final modules = (ref.watch(projectModulesStreamProvider).value ??
+            const <ProjectModuleRecord>[])
+        .where((m) => m.projectId == projectId)
+        .toList();
+
+    if (project == null) {
+      return Scaffold(
+        backgroundColor: AppTheme.background,
+        appBar: AppBar(title: const Text('Project Details')),
+        body: const EmptyState(
+          icon: Icons.folder_off_outlined,
+          title: 'Project not found',
+          message: 'This project may have been deleted.',
+        ),
+      );
+    }
+
+    final completed =
+        modules.where((m) => m.status == ProjectModuleStatus.approved).length;
+    final pending = modules.length - completed;
+
+    return Scaffold(
+      backgroundColor: AppTheme.background,
+      body: SafeArea(
+        child: Column(
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+              decoration: const BoxDecoration(
+                color: AppTheme.surface,
+                border: Border(bottom: BorderSide(color: AppTheme.border)),
+              ),
+              child: Row(
+                children: [
+                  IconButton(
+                    tooltip: 'Back to Project List',
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.arrow_back_rounded),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          project.name,
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        Text(
+                          'Client: ${project.clientName}'
+                          '${project.createdByName.isNotEmpty ? ' • Managed by ${project.createdByName}' : ''}',
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            color: AppTheme.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Chip(
+                    avatar: Icon(Icons.visibility_outlined, size: 16),
+                    label: Text('Read-only'),
+                  ),
+                  const SizedBox(width: 10),
+                  StatusBadge(
+                    label: project.status.label,
+                    color: project.status.color,
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(AppTheme.pagePadding),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Project summary card
+                    Container(
+                      padding: const EdgeInsets.all(18),
+                      decoration: BoxDecoration(
+                        color: AppTheme.surface,
+                        borderRadius: BorderRadius.circular(AppTheme.cardRadius),
+                        border: Border.all(color: AppTheme.border),
+                      ),
+                      child: Wrap(
+                        spacing: 28,
+                        runSpacing: 12,
+                        children: [
+                          _BdmInfoChip('Client', project.clientName),
+                          if ((project.requirementTitle ?? '').isNotEmpty)
+                            _BdmInfoChip(
+                              'Linked Requirement',
+                              project.requirementTitle!,
+                            ),
+                          _BdmInfoChip(
+                            'Target Deadline',
+                            project.targetEndDate != null
+                                ? AppFormatters.date(project.targetEndDate!)
+                                : 'Not set',
+                          ),
+                          _BdmInfoChip(
+                            'Modules Progress',
+                            '$completed Completed • $pending Pending',
+                          ),
+                          if (project.description.isNotEmpty)
+                            SizedBox(
+                              width: double.infinity,
+                              child: Text(
+                                project.description,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  color: AppTheme.textSecondary,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+
+                    // Modules list
+                    Container(
+                      padding: const EdgeInsets.all(18),
+                      decoration: BoxDecoration(
+                        color: AppTheme.surface,
+                        borderRadius: BorderRadius.circular(AppTheme.cardRadius),
+                        border: Border.all(color: AppTheme.border),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              Text(
+                                'Project Modules (${modules.length})',
+                                style: const TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              const Spacer(),
+                              Text(
+                                '$completed Completed • $pending Pending',
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppTheme.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const Divider(),
+                          if (modules.isEmpty)
+                            const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 28),
+                              child: EmptyState(
+                                icon: Icons.view_module_outlined,
+                                title: 'No modules added yet',
+                                message:
+                                    'Modules created by the Project Manager will appear here.',
+                              ),
+                            )
+                          else
+                            for (final m in modules) ...[
+                              Container(
+                                margin: const EdgeInsets.only(top: 12),
+                                padding: const EdgeInsets.all(14),
+                                decoration: BoxDecoration(
+                                  color: AppTheme.surfaceSubtle,
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(color: AppTheme.border),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            m.title,
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w700,
+                                              fontSize: 14.5,
+                                            ),
+                                          ),
+                                        ),
+                                        StatusBadge(
+                                          label: m.status.label,
+                                          color: m.status.color,
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      '${isAdmin ? 'Developer: ${m.assignedDeveloperName} • ' : ''}'
+                                      'Progress: ${m.progressPercent}%'
+                                      '${m.deadline != null ? ' • Deadline: ${AppFormatters.date(m.deadline!)}' : ''}',
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
+                                        color: AppTheme.textSecondary,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    if (m.description.trim().isNotEmpty) ...[
+                                      const SizedBox(height: 8),
+                                      for (var idx = 0;
+                                          idx <
+                                              m.description
+                                                  .split('\n')
+                                                  .where(
+                                                    (l) => l.trim().isNotEmpty,
+                                                  )
+                                                  .length;
+                                          idx++)
+                                        Padding(
+                                          padding:
+                                              const EdgeInsets.only(bottom: 3),
+                                          child: Text(
+                                            '${idx + 1}. ${m.description.split('\n').where((l) => l.trim().isNotEmpty).elementAt(idx).trim()}',
+                                            style:
+                                                const TextStyle(fontSize: 13),
+                                          ),
+                                        ),
+                                    ],
+                                    const SizedBox(height: 10),
+                                    ClipRRect(
+                                      borderRadius: BorderRadius.circular(6),
+                                      child: LinearProgressIndicator(
+                                        value: (m.progressPercent / 100)
+                                            .clamp(0.0, 1.0),
+                                        minHeight: 6,
+                                        backgroundColor: AppTheme.border,
+                                        color: m.status.color,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
-class _ProjectFormDialogState extends ConsumerState<_ProjectFormDialog> {
-  final _formKey = GlobalKey<FormState>();
-  late final TextEditingController _nameCtrl;
-  late final TextEditingController _clientCtrl;
-  late final TextEditingController _emailCtrl;
-  late final TextEditingController _phoneCtrl;
-  late final TextEditingController _budgetCtrl;
-  late final TextEditingController _descCtrl;
+class _BdmInfoChip extends StatelessWidget {
+  const _BdmInfoChip(this.label, this.value);
 
-  late ProjectStatus _status;
-  String? _reqId;
-  String? _reqTitle;
-  bool _submitting = false;
-  String? _error;
-
-  bool get _isEdit => widget.existing != null;
-
-  @override
-  void initState() {
-    super.initState();
-    final e = widget.existing;
-    _nameCtrl = TextEditingController(text: e?.name ?? '');
-    _clientCtrl = TextEditingController(text: e?.clientName ?? '');
-    _emailCtrl = TextEditingController(text: e?.clientEmail ?? '');
-    _phoneCtrl = TextEditingController(text: e?.clientPhone ?? '');
-    _budgetCtrl = TextEditingController(
-      text: e != null ? e.budget.toStringAsFixed(0) : '0',
-    );
-    _descCtrl = TextEditingController(text: e?.description ?? '');
-    _status = e?.status ?? ProjectStatus.planning;
-    _reqId = e?.requirementId;
-    _reqTitle = e?.requirementTitle;
-  }
-
-  @override
-  void dispose() {
-    _nameCtrl.dispose();
-    _clientCtrl.dispose();
-    _emailCtrl.dispose();
-    _phoneCtrl.dispose();
-    _budgetCtrl.dispose();
-    _descCtrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _submit() async {
-    if (!_formKey.currentState!.validate()) return;
-    setState(() {
-      _submitting = true;
-      _error = null;
-    });
-
-    try {
-      await ref.read(bdmServiceProvider).saveProject(
-            existingId: widget.existing?.id,
-            name: _nameCtrl.text,
-            clientName: _clientCtrl.text,
-            clientEmail: _emailCtrl.text,
-            clientPhone: _phoneCtrl.text,
-            status: _status,
-            budget: double.tryParse(_budgetCtrl.text) ?? 0,
-            description: _descCtrl.text,
-            actor: widget.currentUser,
-            requirementId: _reqId,
-            requirementTitle: _reqTitle,
-          );
-      if (mounted) {
-        Navigator.of(context).pop();
-        widget.onSaved(_isEdit);
-      }
-    } on BdmServiceException catch (e) {
-      if (mounted) setState(() => _error = e.message);
-    } catch (e) {
-      if (mounted) setState(() => _error = 'Failed to save project: $e');
-    } finally {
-      if (mounted) setState(() => _submitting = false);
-    }
-  }
+  final String label;
+  final String value;
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text(_isEdit ? 'Edit Project' : 'New Project'),
-      content: SizedBox(
-        width: 480,
-        child: Form(
-          key: _formKey,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (_error != null) ...[
-                  Text(
-                    _error!,
-                    style: const TextStyle(color: AppTheme.danger, fontSize: 13),
-                  ),
-                  const SizedBox(height: 10),
-                ],
-                TextFormField(
-                  controller: _nameCtrl,
-                  decoration: const InputDecoration(labelText: 'Project Name *'),
-                  validator: (v) =>
-                      (v == null || v.trim().isEmpty) ? 'Required' : null,
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextFormField(
-                        controller: _clientCtrl,
-                        decoration:
-                            const InputDecoration(labelText: 'Client Name *'),
-                        validator: (v) =>
-                            (v == null || v.trim().isEmpty) ? 'Required' : null,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: TextFormField(
-                        controller: _phoneCtrl,
-                        decoration:
-                            const InputDecoration(labelText: 'Client Phone'),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextFormField(
-                        controller: _budgetCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'Budget (INR)',
-                          prefixText: '₹ ',
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: DropdownButtonFormField<ProjectStatus>(
-                        isExpanded: true,
-                        initialValue: _status,
-                        decoration: const InputDecoration(labelText: 'Status'),
-                        items: [
-                          for (final s in ProjectStatus.values)
-                            DropdownMenuItem(
-                              value: s,
-                              child:
-                                  Text(s.label, overflow: TextOverflow.ellipsis),
-                            ),
-                        ],
-                        onChanged: (v) {
-                          if (v != null) setState(() => _status = v);
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-                if (widget.requirements.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<String?>(
-                    isExpanded: true,
-                    initialValue: widget.requirements.any((r) => r.id == _reqId)
-                        ? _reqId
-                        : null,
-                    decoration: const InputDecoration(
-                      labelText: 'Link Requirement (Optional)',
-                    ),
-                    items: [
-                      const DropdownMenuItem<String?>(
-                        value: null,
-                        child: Text('None', overflow: TextOverflow.ellipsis),
-                      ),
-                      for (final r in widget.requirements)
-                        DropdownMenuItem<String?>(
-                          value: r.id,
-                          child:
-                              Text(r.title, overflow: TextOverflow.ellipsis),
-                        ),
-                    ],
-                    onChanged: (id) {
-                      setState(() {
-                        _reqId = id;
-                        _reqTitle = id == null
-                            ? null
-                            : widget.requirements
-                                .firstWhere((r) => r.id == id)
-                                .title;
-                      });
-                    },
-                  ),
-                ],
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _descCtrl,
-                  maxLines: 3,
-                  decoration: const InputDecoration(labelText: 'Description'),
-                ),
-              ],
-            ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          label.toUpperCase(),
+          style: const TextStyle(
+            fontSize: 10.5,
+            fontWeight: FontWeight.w700,
+            color: AppTheme.textMuted,
           ),
         ),
-      ),
-      actions: [
-        OutlinedButton(
-          onPressed: _submitting ? null : () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
-        ),
-        ElevatedButton(
-          onPressed: _submitting ? null : _submit,
-          child: Text(_submitting ? 'Saving...' : 'Save Project'),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          style: const TextStyle(
+            fontSize: 13.5,
+            fontWeight: FontWeight.w600,
+            color: AppTheme.textPrimary,
+          ),
         ),
       ],
     );

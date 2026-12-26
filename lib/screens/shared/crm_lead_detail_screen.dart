@@ -527,7 +527,7 @@ class _CrmLeadDetailScreenState extends ConsumerState<CrmLeadDetailScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Top Action & Stage Bar (matching ADN LeadDetailView)
+          // Top Action & Stage Bar (TG NEXUS LeadDetailView)
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
             decoration: BoxDecoration(

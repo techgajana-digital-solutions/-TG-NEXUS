@@ -8,7 +8,15 @@ external void _windowOpen(String url, String target);
 
 Uint8List? readLocalFileBytesIfExists(List<String> paths) => null;
 
-Future<void> sendQuotationOnWhatsAppPlatform({
+Future<String> downloadPdfPlatform({
+  required Uint8List pdfBytes,
+  required String safeName,
+}) async {
+  await Printing.sharePdf(bytes: pdfBytes, filename: '$safeName.pdf');
+  return '$safeName.pdf';
+}
+
+Future<String> sendQuotationOnWhatsAppPlatform({
   required Uint8List pdfBytes,
   required String safeName,
   required String phone,
@@ -18,4 +26,13 @@ Future<void> sendQuotationOnWhatsAppPlatform({
       : 'https://web.whatsapp.com/';
   _windowOpen(waUrl, '_blank');
   await Printing.sharePdf(bytes: pdfBytes, filename: '$safeName.pdf');
+  return '$safeName.pdf';
+}
+
+Future<void> openUrlPlatform(String url) async {
+  final normalized =
+      url.startsWith('http://') || url.startsWith('https://')
+          ? url
+          : 'https://$url';
+  _windowOpen(normalized, '_blank');
 }

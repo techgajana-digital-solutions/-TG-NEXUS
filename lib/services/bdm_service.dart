@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:tg_nexus/core/constants/roles.dart';
 import 'package:tg_nexus/models/app_user.dart';
 import 'package:tg_nexus/models/bdm_models.dart';
 
@@ -26,6 +27,56 @@ class BdmService {
       _firestore.collection('requirements');
   CollectionReference<Map<String, dynamic>> get _contactsRef =>
       _firestore.collection('contacts');
+  CollectionReference<Map<String, dynamic>> get _modulesRef =>
+      _firestore.collection('project_modules');
+  CollectionReference<Map<String, dynamic>> get _invoiceUnitsRef =>
+      _firestore.collection('invoice_units');
+
+  static const List<String> defaultInvoiceUnits = ['Project', 'Services'];
+
+  Stream<List<String>> watchInvoiceUnits() {
+    return _invoiceUnitsRef
+        .orderBy('name')
+        .snapshots()
+        .map((snap) {
+          final seen = <String>{
+            for (final d in defaultInvoiceUnits) d.toLowerCase(),
+          };
+          final out = <String>[...defaultInvoiceUnits];
+          for (final doc in snap.docs) {
+            final name = ((doc.data()['name'] as String?) ?? '').trim();
+            if (name.isNotEmpty && seen.add(name.toLowerCase())) {
+              out.add(name);
+            }
+          }
+          return out;
+        })
+        .handleError((_) {});
+  }
+
+  Future<String> addInvoiceUnit(String name) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) {
+      throw const BdmServiceException('Unit name is required.');
+    }
+    if (trimmed.length > 40) {
+      throw const BdmServiceException(
+        'Unit name must be 40 characters or less.',
+      );
+    }
+    for (final def in defaultInvoiceUnits) {
+      if (def.toLowerCase() == trimmed.toLowerCase()) {
+        return def;
+      }
+    }
+    final key = trimmed.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '_');
+    final docId = key.replaceAll(RegExp(r'^_+|_+$'), '');
+    await _invoiceUnitsRef.doc(docId.isEmpty ? trimmed : docId).set({
+      'name': trimmed,
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+    return trimmed;
+  }
 
   // ---------- INVOICES ----------
   Stream<List<InvoiceRecord>> watchInvoices() {
@@ -68,6 +119,7 @@ class BdmService {
     required DateTime issueDate,
     required DateTime dueDate,
     required String notes,
+    List<InvoicePaymentEntry> payments = const [],
     required AppUser actor,
   }) async {
     if (customerName.trim().isEmpty) {
@@ -95,6 +147,7 @@ class BdmService {
       'issueDate': Timestamp.fromDate(issueDate),
       'dueDate': Timestamp.fromDate(dueDate),
       'notes': notes.trim(),
+      'payments': payments.map((p) => p.toMap()).toList(),
       'updatedAt': FieldValue.serverTimestamp(),
     };
 
@@ -143,6 +196,9 @@ class BdmService {
     String timeline = '',
     String termsAndConditions = '',
     String cancellationPolicy = '',
+    List<QuotationCustomSection> customSections = const [],
+    List<QuotationScopeSection> scopeSections = const [],
+    List<String> sectionOrder = const [],
     required AppUser actor,
   }) async {
     if (customerName.trim().isEmpty) {
@@ -177,6 +233,9 @@ class BdmService {
       'timeline': timeline.trim(),
       'termsAndConditions': termsAndConditions.trim(),
       'cancellationPolicy': cancellationPolicy.trim(),
+      'customSections': customSections.map((s) => s.toMap()).toList(),
+      'scopeSections': scopeSections.map((s) => s.toMap()).toList(),
+      'sectionOrder': sectionOrder,
       'updatedAt': FieldValue.serverTimestamp(),
     };
 
@@ -291,6 +350,284 @@ class BdmService {
         .map((s) => s.docs.map(ProjectRecord.fromFirestore).toList());
   }
 
+  Stream<List<ProjectRecord>> watchProjectsForUser(AppUser user) {
+    if (user.role == UserRole.developer) {
+      return _projectsRef
+          .where('assignedDeveloperIds', arrayContains: user.uid)
+          .snapshots()
+          .map((s) {
+        final list = s.docs.map(ProjectRecord.fromFirestore).toList();
+        list.sort(
+          (a, b) => (b.createdAt ?? DateTime(2000))
+              .compareTo(a.createdAt ?? DateTime(2000)),
+        );
+        return list;
+      });
+    }
+    return watchProjects();
+  }
+
+  Future<void> _appendProjectActivity(
+    String projectId,
+    ModuleHistoryEntry entry,
+  ) async {
+    try {
+      await _projectsRef.doc(projectId).update({
+        'activityHistory': FieldValue.arrayUnion([entry.toMap()]),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _syncProjectDevelopers(String projectId) async {
+    final snap =
+        await _modulesRef.where('projectId', isEqualTo: projectId).get();
+    final devIds = <String>{};
+    for (final doc in snap.docs) {
+      final uid = ((doc.data()['assignedDeveloperId'] as String?) ?? '').trim();
+      if (uid.isNotEmpty) devIds.add(uid);
+    }
+    await _projectsRef.doc(projectId).update({
+      'assignedDeveloperIds': devIds.toList(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  // ---------- PROJECT MODULES ----------
+  Stream<List<ProjectModuleRecord>> watchModulesForUser(AppUser user) {
+    if (user.role == UserRole.developer) {
+      return _modulesRef
+          .where('assignedDeveloperId', isEqualTo: user.uid)
+          .snapshots()
+          .map((s) {
+        final list = s.docs.map(ProjectModuleRecord.fromFirestore).toList();
+        list.sort(
+          (a, b) => (b.createdAt ?? DateTime(2000))
+              .compareTo(a.createdAt ?? DateTime(2000)),
+        );
+        return list;
+      });
+    }
+    return _modulesRef
+        .orderBy('createdAt', descending: true)
+        .snapshots()
+        .map((s) => s.docs.map(ProjectModuleRecord.fromFirestore).toList());
+  }
+
+  Future<void> saveModule({
+    String? existingId,
+    required ProjectRecord project,
+    required String title,
+    required String description,
+    required String instructions,
+    AppUser? developer,
+    DateTime? deadline,
+    required AppUser actor,
+  }) async {
+    if (title.trim().isEmpty) {
+      throw const BdmServiceException('Module title is required.');
+    }
+
+    final hasDeveloper = developer != null && developer.uid.trim().isNotEmpty;
+    final devId = hasDeveloper ? developer.uid : '';
+    final devName = hasDeveloper ? developer.name : 'Unassigned';
+
+    final now = DateTime.now();
+    final entry = ModuleHistoryEntry(
+      action: existingId == null
+          ? (hasDeveloper
+              ? 'Module created & assigned to $devName'
+              : 'Module created (Unassigned)')
+          : (hasDeveloper
+              ? 'Module updated (assigned to $devName)'
+              : 'Module updated (Unassigned)'),
+      actorId: actor.uid,
+      actorName: actor.name,
+      actorRole: actor.role.label,
+      note: title.trim(),
+      timestamp: now,
+    );
+
+    final payload = {
+      'projectId': project.id,
+      'projectName': project.name,
+      'clientName': project.clientName,
+      'title': title.trim(),
+      'description': description.trim(),
+      'instructions': instructions.trim(),
+      'assignedDeveloperId': devId,
+      'assignedDeveloperName': devName,
+      'deadline': deadline != null ? Timestamp.fromDate(deadline) : null,
+      'updatedAt': FieldValue.serverTimestamp(),
+    };
+
+    if (existingId != null) {
+      await _modulesRef.doc(existingId).update({
+        ...payload,
+        'history': FieldValue.arrayUnion([entry.toMap()]),
+      });
+    } else {
+      await _modulesRef.add({
+        ...payload,
+        'status': ProjectModuleStatus.assigned.key,
+        'progressPercent': 0,
+        'submissionNotes': '',
+        'correctionNotes': '',
+        'createdBy': actor.uid,
+        'createdByName': actor.name,
+        'history': [entry.toMap()],
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    }
+
+    await _syncProjectDevelopers(project.id);
+    await _appendProjectActivity(project.id, entry);
+  }
+
+  Future<void> deleteModule(ProjectModuleRecord module, AppUser actor) async {
+    await _modulesRef.doc(module.id).delete();
+    await _syncProjectDevelopers(module.projectId);
+    await _appendProjectActivity(
+      module.projectId,
+      ModuleHistoryEntry(
+        action: 'Module deleted: ${module.title}',
+        actorId: actor.uid,
+        actorName: actor.name,
+        actorRole: actor.role.label,
+        note: '',
+        timestamp: DateTime.now(),
+      ),
+    );
+  }
+
+  Future<void> updateDeveloperModule({
+    required ProjectModuleRecord module,
+    required ProjectModuleStatus nextStatus,
+    required int progressPercent,
+    required String submissionNotes,
+    required AppUser developer,
+  }) async {
+    if (developer.uid != module.assignedDeveloperId) {
+      throw const BdmServiceException(
+        'You can only update modules assigned to you.',
+      );
+    }
+    if (nextStatus != ProjectModuleStatus.inProgress &&
+        nextStatus != ProjectModuleStatus.submitted) {
+      throw const BdmServiceException(
+        'Developers can only set In Progress or Submit for Review.',
+      );
+    }
+    if (module.status == ProjectModuleStatus.approved) {
+      throw const BdmServiceException(
+        'Approved modules cannot be modified.',
+      );
+    }
+
+    final isResubmit = module.status == ProjectModuleStatus.correctionNeeded &&
+        nextStatus == ProjectModuleStatus.submitted;
+    final actionLabel = nextStatus == ProjectModuleStatus.submitted
+        ? (isResubmit
+            ? 'Corrections completed & resubmitted'
+            : 'Submitted for PM review')
+        : 'Progress updated to $progressPercent%';
+
+    final entry = ModuleHistoryEntry(
+      action: actionLabel,
+      actorId: developer.uid,
+      actorName: developer.name,
+      actorRole: developer.role.label,
+      note: submissionNotes.trim(),
+      timestamp: DateTime.now(),
+    );
+
+    final updates = <String, dynamic>{
+      'status': nextStatus.key,
+      'progressPercent': nextStatus == ProjectModuleStatus.submitted
+          ? 100
+          : progressPercent.clamp(0, 100),
+      'submissionNotes': submissionNotes.trim(),
+      'updatedAt': FieldValue.serverTimestamp(),
+      'history': FieldValue.arrayUnion([entry.toMap()]),
+    };
+    if (nextStatus == ProjectModuleStatus.submitted) {
+      updates['submittedAt'] = FieldValue.serverTimestamp();
+    }
+
+    await _modulesRef.doc(module.id).update(updates);
+    await _appendProjectActivity(
+      module.projectId,
+      ModuleHistoryEntry(
+        action: '${module.title}: $actionLabel',
+        actorId: developer.uid,
+        actorName: developer.name,
+        actorRole: developer.role.label,
+        note: submissionNotes.trim(),
+        timestamp: DateTime.now(),
+      ),
+    );
+  }
+
+  Future<void> reviewModule({
+    required ProjectModuleRecord module,
+    required bool approve,
+    required String feedbackNotes,
+    required AppUser pm,
+  }) async {
+    if (!approve && feedbackNotes.trim().isEmpty) {
+      throw const BdmServiceException(
+        'Please enter correction instructions for the Developer.',
+      );
+    }
+
+    final nextStatus = approve
+        ? ProjectModuleStatus.approved
+        : ProjectModuleStatus.correctionNeeded;
+    final actionLabel = approve
+        ? 'Approved module'
+        : 'Requested corrections';
+
+    final entry = ModuleHistoryEntry(
+      action: actionLabel,
+      actorId: pm.uid,
+      actorName: pm.name,
+      actorRole: pm.role.label,
+      note: feedbackNotes.trim(),
+      timestamp: DateTime.now(),
+    );
+
+    final updates = <String, dynamic>{
+      'status': nextStatus.key,
+      'updatedAt': FieldValue.serverTimestamp(),
+      'history': FieldValue.arrayUnion([entry.toMap()]),
+    };
+
+    if (approve) {
+      updates['progressPercent'] = 100;
+      updates['approvedBy'] = pm.uid;
+      updates['approvedByName'] = pm.name;
+      updates['approvedAt'] = FieldValue.serverTimestamp();
+    } else {
+      updates['correctionNotes'] = feedbackNotes.trim();
+      updates['correctionRequestedBy'] = pm.uid;
+      updates['correctionRequestedByName'] = pm.name;
+      updates['correctionRequestedAt'] = FieldValue.serverTimestamp();
+    }
+
+    await _modulesRef.doc(module.id).update(updates);
+    await _appendProjectActivity(
+      module.projectId,
+      ModuleHistoryEntry(
+        action: '${module.title}: $actionLabel',
+        actorId: pm.uid,
+        actorName: pm.name,
+        actorRole: pm.role.label,
+        note: feedbackNotes.trim(),
+        timestamp: DateTime.now(),
+      ),
+    );
+  }
+
   Future<void> saveProject({
     String? existingId,
     required String name,
@@ -329,10 +666,33 @@ class BdmService {
     };
 
     if (existingId != null) {
-      await _projectsRef.doc(existingId).update(payload);
+      await _projectsRef.doc(existingId).update({
+        ...payload,
+        'activityHistory': FieldValue.arrayUnion([
+          ModuleHistoryEntry(
+            action: 'Project updated (${status.label})',
+            actorId: actor.uid,
+            actorName: actor.name,
+            actorRole: actor.role.label,
+            note: name.trim(),
+            timestamp: DateTime.now(),
+          ).toMap(),
+        ]),
+      });
     } else {
       await _projectsRef.add({
         ...payload,
+        'assignedDeveloperIds': const <String>[],
+        'activityHistory': [
+          ModuleHistoryEntry(
+            action: 'Project created (${status.label})',
+            actorId: actor.uid,
+            actorName: actor.name,
+            actorRole: actor.role.label,
+            note: name.trim(),
+            timestamp: DateTime.now(),
+          ).toMap(),
+        ],
         'createdBy': actor.uid,
         'createdByName': actor.name,
         'createdAt': FieldValue.serverTimestamp(),
@@ -399,6 +759,88 @@ class BdmService {
 
   Future<void> deleteRequirement(String id) async {
     await _requirementsRef.doc(id).delete();
+  }
+
+  Future<void> markRequirementInReview({
+    required RequirementRecord requirement,
+    required AppUser pm,
+  }) async {
+    if (requirement.status == RequirementStatus.inReview) return;
+    final entry = ModuleHistoryEntry(
+      action: 'Requirement opened for PM review',
+      actorId: pm.uid,
+      actorName: pm.name,
+      actorRole: pm.role.label,
+      note: '',
+      timestamp: DateTime.now(),
+    );
+    await _requirementsRef.doc(requirement.id).update({
+      'status': RequirementStatus.inReview.key,
+      'history': FieldValue.arrayUnion([entry.toMap()]),
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  Future<void> saveSrsDraft({
+    required RequirementRecord requirement,
+    required String srsSummary,
+    required String srsContent,
+    required AppUser pm,
+  }) async {
+    if (srsSummary.trim().isEmpty && srsContent.trim().isEmpty) {
+      throw const BdmServiceException(
+        'Enter an SRS summary or content before saving a draft.',
+      );
+    }
+    final entry = ModuleHistoryEntry(
+      action: 'SRS draft saved',
+      actorId: pm.uid,
+      actorName: pm.name,
+      actorRole: pm.role.label,
+      note: srsSummary.trim(),
+      timestamp: DateTime.now(),
+    );
+    await _requirementsRef.doc(requirement.id).update({
+      if (requirement.status == RequirementStatus.submittedToPm)
+        'status': RequirementStatus.inReview.key,
+      'srsDraftSummary': srsSummary.trim(),
+      'srsDraftContent': srsContent.trim(),
+      'history': FieldValue.arrayUnion([entry.toMap()]),
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  Future<void> submitSrs({
+    required RequirementRecord requirement,
+    required String srsSummary,
+    required String srsContent,
+    required AppUser pm,
+  }) async {
+    if (srsContent.trim().isEmpty) {
+      throw const BdmServiceException(
+        'SRS specification content is required before submitting to BDM.',
+      );
+    }
+    final entry = ModuleHistoryEntry(
+      action: 'SRS submitted to BDM (${requirement.createdByName})',
+      actorId: pm.uid,
+      actorName: pm.name,
+      actorRole: pm.role.label,
+      note: srsSummary.trim(),
+      timestamp: DateTime.now(),
+    );
+    await _requirementsRef.doc(requirement.id).update({
+      'status': RequirementStatus.srsSubmitted.key,
+      'srsSummary': srsSummary.trim(),
+      'srsContent': srsContent.trim(),
+      'srsDraftSummary': srsSummary.trim(),
+      'srsDraftContent': srsContent.trim(),
+      'srsSubmittedBy': pm.name,
+      'srsSubmittedByUid': pm.uid,
+      'srsSubmittedAt': FieldValue.serverTimestamp(),
+      'history': FieldValue.arrayUnion([entry.toMap()]),
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
   }
 
   // ---------- CONTACTS ----------

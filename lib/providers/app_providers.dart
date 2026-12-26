@@ -108,7 +108,7 @@ final crmChatterStreamProvider =
 final meetingsStreamProvider = StreamProvider<List<MeetingRecord>>((ref) {
   final profile = ref.watch(currentUserProfileProvider).value;
   if (profile == null || !profile.isActive) return Stream.value(const []);
-  return ref.watch(meetingServiceProvider).watchMeetings(profile.uid);
+  return ref.watch(meetingServiceProvider).watchMeetings(profile);
 });
 
 final todosStreamProvider = StreamProvider<List<TodoRecord>>((ref) {
@@ -128,6 +128,16 @@ final invoicesStreamProvider = StreamProvider<List<InvoiceRecord>>((ref) {
   return ref.watch(bdmServiceProvider).watchInvoices();
 });
 
+final invoiceUnitsStreamProvider = StreamProvider<List<String>>((ref) {
+  final profile = ref.watch(currentUserProfileProvider).value;
+  if (profile == null ||
+      !profile.isActive ||
+      (profile.role != UserRole.bdm && profile.role != UserRole.admin)) {
+    return Stream.value(BdmService.defaultInvoiceUnits);
+  }
+  return ref.watch(bdmServiceProvider).watchInvoiceUnits();
+});
+
 final quotationsStreamProvider = StreamProvider<List<QuotationRecord>>((ref) {
   final profile = ref.watch(currentUserProfileProvider).value;
   if (profile == null ||
@@ -142,10 +152,48 @@ final projectsStreamProvider = StreamProvider<List<ProjectRecord>>((ref) {
   final profile = ref.watch(currentUserProfileProvider).value;
   if (profile == null ||
       !profile.isActive ||
-      (profile.role != UserRole.bdm && profile.role != UserRole.admin)) {
+      (profile.role != UserRole.bdm &&
+          profile.role != UserRole.admin &&
+          profile.role != UserRole.projectManager &&
+          profile.role != UserRole.developer)) {
     return Stream.value(const []);
   }
-  return ref.watch(bdmServiceProvider).watchProjects();
+  return ref.watch(bdmServiceProvider).watchProjectsForUser(profile);
+});
+
+final projectModulesStreamProvider =
+    StreamProvider<List<ProjectModuleRecord>>((ref) {
+  final profile = ref.watch(currentUserProfileProvider).value;
+  if (profile == null ||
+      !profile.isActive ||
+      (profile.role != UserRole.bdm &&
+          profile.role != UserRole.admin &&
+          profile.role != UserRole.projectManager &&
+          profile.role != UserRole.developer)) {
+    return Stream.value(const []);
+  }
+  return ref.watch(bdmServiceProvider).watchModulesForUser(profile);
+});
+
+final developersProvider = StreamProvider<List<AppUser>>((ref) {
+  final profile = ref.watch(currentUserProfileProvider).value;
+  if (profile == null ||
+      !profile.isActive ||
+      (profile.role != UserRole.projectManager &&
+          profile.role != UserRole.admin)) {
+    return Stream.value(const []);
+  }
+  return FirebaseFirestore.instance
+      .collection('users')
+      .where('role', isEqualTo: UserRole.developer.key)
+      .snapshots()
+      .map(
+        (s) => s.docs
+            .map(AppUser.fromFirestore)
+            .where((u) => u.isActive)
+            .toList()
+          ..sort((a, b) => a.name.compareTo(b.name)),
+      );
 });
 
 final requirementsStreamProvider =
@@ -153,7 +201,9 @@ final requirementsStreamProvider =
   final profile = ref.watch(currentUserProfileProvider).value;
   if (profile == null ||
       !profile.isActive ||
-      (profile.role != UserRole.bdm && profile.role != UserRole.admin)) {
+      (profile.role != UserRole.bdm &&
+          profile.role != UserRole.admin &&
+          profile.role != UserRole.projectManager)) {
     return Stream.value(const []);
   }
   return ref.watch(bdmServiceProvider).watchRequirements();

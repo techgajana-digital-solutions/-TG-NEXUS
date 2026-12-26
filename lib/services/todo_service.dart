@@ -33,6 +33,10 @@ class TodoService {
     required TodoPriority priority,
     required DateTime dueDate,
     required AppUser owner,
+    String? projectId,
+    String? projectName,
+    String? moduleId,
+    String? moduleName,
   }) async {
     if (title.trim().isEmpty) {
       throw const TodoServiceException('Task title is required.');
@@ -46,6 +50,10 @@ class TodoService {
       'status': TodoStatus.pending.key,
       'ownerId': owner.uid,
       'ownerName': owner.name,
+      'projectId': projectId,
+      'projectName': projectName?.trim(),
+      'moduleId': moduleId,
+      'moduleName': moduleName?.trim(),
       'completedAt': null,
       'createdAt': FieldValue.serverTimestamp(),
       'updatedAt': FieldValue.serverTimestamp(),
@@ -59,6 +67,10 @@ class TodoService {
     required TodoPriority priority,
     required DateTime dueDate,
     required TodoStatus status,
+    String? projectId,
+    String? projectName,
+    String? moduleId,
+    String? moduleName,
   }) async {
     if (title.trim().isEmpty) {
       throw const TodoServiceException('Task title is required.');
@@ -70,6 +82,10 @@ class TodoService {
       'priority': priority.key,
       'dueDate': Timestamp.fromDate(dueDate),
       'status': status.key,
+      'projectId': projectId,
+      'projectName': projectName?.trim(),
+      'moduleId': moduleId,
+      'moduleName': moduleName?.trim(),
       'completedAt': status == TodoStatus.completed
           ? FieldValue.serverTimestamp()
           : null,

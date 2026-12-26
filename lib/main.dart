@@ -8,11 +8,17 @@ import 'package:tg_nexus/providers/app_providers.dart';
 import 'package:tg_nexus/screens/admin/dashboard_screen.dart';
 import 'package:tg_nexus/screens/admin/my_expense_screen.dart';
 import 'package:tg_nexus/screens/admin/users_screen.dart';
+import 'package:tg_nexus/screens/bdm/invoices_screen.dart';
+import 'package:tg_nexus/screens/bdm/projects_screen.dart';
 import 'package:tg_nexus/screens/bdm/quotations_screen.dart';
 import 'package:tg_nexus/screens/shared/crm_screen.dart';
+import 'package:tg_nexus/screens/shared/meetings_screen.dart';
+import 'package:tg_nexus/screens/shared/todos_screen.dart';
 import 'package:tg_nexus/screens/auth/login_screen.dart';
 import 'package:tg_nexus/screens/auth/role_dashboard_screen.dart';
 import 'package:tg_nexus/screens/bdm/bdm_shell.dart';
+import 'package:tg_nexus/screens/developer/developer_shell.dart';
+import 'package:tg_nexus/screens/project_manager/pm_shell.dart';
 import 'package:tg_nexus/screens/sales_person/sales_person_shell.dart';
 import 'package:tg_nexus/widgets/admin_shell.dart';
 
@@ -60,6 +66,13 @@ class _AuthGate extends ConsumerStatefulWidget {
 
 class _AuthGateState extends ConsumerState<_AuthGate> {
   AdminSection _currentSection = AdminSection.dashboard;
+
+  Future<void> _handleSignOut() async {
+    if (mounted) {
+      setState(() => _currentSection = AdminSection.dashboard);
+    }
+    await ref.read(authServiceProvider).signOut();
+  }
 
   @override
   void reassemble() {
@@ -125,21 +138,35 @@ class _AuthGateState extends ConsumerState<_AuthGate> {
             if (profile.role == UserRole.salesPerson) {
               return SalesPersonShell(
                 currentUser: profile,
-                onSignOut: () => ref.read(authServiceProvider).signOut(),
+                onSignOut: _handleSignOut,
               );
             }
 
             if (profile.role == UserRole.bdm) {
               return BdmShell(
                 currentUser: profile,
-                onSignOut: () => ref.read(authServiceProvider).signOut(),
+                onSignOut: _handleSignOut,
+              );
+            }
+
+            if (profile.role == UserRole.projectManager) {
+              return PmShell(
+                currentUser: profile,
+                onSignOut: _handleSignOut,
+              );
+            }
+
+            if (profile.role == UserRole.developer) {
+              return DeveloperShell(
+                currentUser: profile,
+                onSignOut: _handleSignOut,
               );
             }
 
             if (!profile.isAdmin) {
               return RoleDashboardScreen(
                 user: profile,
-                onSignOut: () => ref.read(authServiceProvider).signOut(),
+                onSignOut: _handleSignOut,
               );
             }
 
@@ -148,7 +175,7 @@ class _AuthGateState extends ConsumerState<_AuthGate> {
               onSelectSection: (section) =>
                   setState(() => _currentSection = section),
               currentUser: profile,
-              onSignOut: () => ref.read(authServiceProvider).signOut(),
+              onSignOut: _handleSignOut,
               child: switch (_currentSection) {
                 AdminSection.dashboard => const DashboardScreen(),
                 AdminSection.users => UsersScreen(currentAdmin: profile),
@@ -165,6 +192,14 @@ class _AuthGateState extends ConsumerState<_AuthGate> {
                   ),
                 AdminSection.quotations =>
                   QuotationsScreen(currentUser: profile),
+                AdminSection.invoices =>
+                  InvoicesScreen(currentUser: profile),
+                AdminSection.projects =>
+                  ProjectsScreen(currentUser: profile),
+                AdminSection.toDoList =>
+                  TodosScreen(currentUser: profile),
+                AdminSection.meetings =>
+                  MeetingsScreen(currentUser: profile),
               },
             );
           },

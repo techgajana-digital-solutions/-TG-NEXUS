@@ -9,6 +9,9 @@ class AppUser {
     required this.role,
     required this.status,
     required this.passwordSetupStatus,
+    this.phone = '',
+    this.designation = '',
+    this.bio = '',
     this.passwordResetSentAt,
     this.createdAt,
     this.updatedAt,
@@ -22,6 +25,9 @@ class AppUser {
   final UserRole role;
   final UserStatus status;
   final String passwordSetupStatus;
+  final String phone;
+  final String designation;
+  final String bio;
   final DateTime? passwordResetSentAt;
   final DateTime? createdAt;
   final DateTime? updatedAt;
@@ -41,6 +47,9 @@ class AppUser {
       status: UserStatus.fromKey(data['status'] as String?),
       passwordSetupStatus:
           (data['passwordSetupStatus'] as String?) ?? 'pending',
+      phone: (data['phone'] as String?) ?? '',
+      designation: (data['designation'] as String?) ?? '',
+      bio: (data['bio'] as String?) ?? '',
       passwordResetSentAt:
           (data['passwordResetSentAt'] as Timestamp?)?.toDate(),
       createdAt: (data['createdAt'] as Timestamp?)?.toDate(),

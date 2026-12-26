@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:tg_nexus/core/constants/roles.dart';
 import 'package:tg_nexus/core/theme/app_theme.dart';
 import 'package:tg_nexus/core/utils/formatters.dart';
 import 'package:tg_nexus/models/app_user.dart';
@@ -448,10 +449,17 @@ class _TodoFormDialogState extends ConsumerState<_TodoFormDialog> {
   late TodoPriority _priority;
   late TodoStatus _status;
   late DateTime _dueDate;
+  String? _projectId;
+  String? _projectName;
+  String? _moduleId;
+  String? _moduleName;
   bool _submitting = false;
   String? _error;
 
   bool get _isEdit => widget.existing != null;
+  bool get _isTechRole =>
+      widget.currentUser.role == UserRole.projectManager ||
+      widget.currentUser.role == UserRole.developer;
 
   @override
   void initState() {
@@ -462,6 +470,10 @@ class _TodoFormDialogState extends ConsumerState<_TodoFormDialog> {
     _priority = t?.priority ?? TodoPriority.medium;
     _status = t?.status ?? TodoStatus.pending;
     _dueDate = t?.dueDate ?? DateTime.now();
+    _projectId = t?.projectId;
+    _projectName = t?.projectName;
+    _moduleId = t?.moduleId;
+    _moduleName = t?.moduleName;
   }
 
   @override
@@ -487,6 +499,10 @@ class _TodoFormDialogState extends ConsumerState<_TodoFormDialog> {
           priority: _priority,
           dueDate: _dueDate,
           status: _status,
+          projectId: _projectId,
+          projectName: _projectName,
+          moduleId: _moduleId,
+          moduleName: _moduleName,
         );
       } else {
         await svc.addTodo(
@@ -495,6 +511,10 @@ class _TodoFormDialogState extends ConsumerState<_TodoFormDialog> {
           priority: _priority,
           dueDate: _dueDate,
           owner: widget.currentUser,
+          projectId: _projectId,
+          projectName: _projectName,
+          moduleId: _moduleId,
+          moduleName: _moduleName,
         );
       }
       if (mounted) {
@@ -594,6 +614,99 @@ class _TodoFormDialogState extends ConsumerState<_TodoFormDialog> {
                   ],
                   onChanged: (v) {
                     if (v != null) setState(() => _status = v);
+                  },
+                ),
+              ],
+              if (_isTechRole) ...[
+                const SizedBox(height: 12),
+                Consumer(
+                  builder: (context, ref, _) {
+                    final projects =
+                        ref.watch(projectsStreamProvider).value ?? const [];
+                    final modules =
+                        ref.watch(projectModulesStreamProvider).value ??
+                            const [];
+                    return Column(
+                      children: [
+                        DropdownButtonFormField<String?>(
+                          isExpanded: true,
+                          initialValue: projects.any((p) => p.id == _projectId)
+                              ? _projectId
+                              : null,
+                          decoration: const InputDecoration(
+                            labelText: 'Linked Project (Optional)',
+                          ),
+                          items: [
+                            const DropdownMenuItem<String?>(
+                              value: null,
+                              child: Text('None'),
+                            ),
+                            for (final p in projects)
+                              DropdownMenuItem<String?>(
+                                value: p.id,
+                                child: Text(
+                                  p.name,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                          ],
+                          onChanged: (v) {
+                            setState(() {
+                              _projectId = v;
+                              _projectName = v == null
+                                  ? null
+                                  : projects
+                                      .firstWhere((p) => p.id == v)
+                                      .name;
+                              _moduleId = null;
+                              _moduleName = null;
+                            });
+                          },
+                        ),
+                        if (widget.currentUser.role == UserRole.developer &&
+                            modules.isNotEmpty) ...[
+                          const SizedBox(height: 12),
+                          DropdownButtonFormField<String?>(
+                            isExpanded: true,
+                            initialValue:
+                                modules.any((m) => m.id == _moduleId)
+                                    ? _moduleId
+                                    : null,
+                            decoration: const InputDecoration(
+                              labelText: 'Linked Module (Optional)',
+                            ),
+                            items: [
+                              const DropdownMenuItem<String?>(
+                                value: null,
+                                child: Text('None'),
+                              ),
+                              for (final m in modules.where(
+                                (m) =>
+                                    _projectId == null ||
+                                    m.projectId == _projectId,
+                              ))
+                                DropdownMenuItem<String?>(
+                                  value: m.id,
+                                  child: Text(
+                                    '${m.title} (${m.projectName})',
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                            ],
+                            onChanged: (v) {
+                              setState(() {
+                                _moduleId = v;
+                                _moduleName = v == null
+                                    ? null
+                                    : modules
+                                        .firstWhere((m) => m.id == v)
+                                        .title;
+                              });
+                            },
+                          ),
+                        ],
+                      ],
+                    );
                   },
                 ),
               ],

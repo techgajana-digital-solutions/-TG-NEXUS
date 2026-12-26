@@ -107,6 +107,10 @@ class CrmService {
     }
 
     var maxSeq = 4;
+    var hasWonAnywhere = snap.docs.any(
+      (d) =>
+          ((d.data()['name'] as String?) ?? '').trim().toLowerCase() == 'won',
+    );
     var hasAdvanced = false;
     var hasCompleted = false;
     for (final d in globalDocs) {
@@ -117,6 +121,15 @@ class CrmService {
       if (lower == 'completed') hasCompleted = true;
     }
 
+    if (!hasWonAnywhere) {
+      await _stagesRef.add({
+        'name': 'Won',
+        'sequence': 4,
+        'color': '#10B981',
+        'ownerId': '',
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    }
     if (!hasAdvanced) {
       maxSeq++;
       await _stagesRef.add({

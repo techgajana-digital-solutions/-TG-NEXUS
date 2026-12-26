@@ -458,6 +458,32 @@ class UserService {
     await batch.commit();
   }
 
+  /// Updates only permitted personal profile fields for the currently signed-in user.
+  Future<void> updateOwnProfile({
+    required String uid,
+    required String name,
+    required String phone,
+    required String designation,
+    required String bio,
+  }) async {
+    final trimmedName = name.trim();
+    if (trimmedName.isEmpty) {
+      throw const UserServiceException('Name is required.');
+    }
+
+    await _usersRef.doc(uid).update({
+      'name': trimmedName,
+      'phone': phone.trim(),
+      'designation': designation.trim(),
+      'bio': bio.trim(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+
+    try {
+      await _primaryAuth.currentUser?.updateDisplayName(trimmedName);
+    } catch (_) {}
+  }
+
   String _generateEphemeralPassword() {
     const chars =
         'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#\$%^&*';

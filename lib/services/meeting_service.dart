@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:tg_nexus/core/constants/roles.dart';
 import 'package:tg_nexus/models/app_user.dart';
 import 'package:tg_nexus/models/meeting_model.dart';
 
@@ -19,12 +20,48 @@ class MeetingService {
   CollectionReference<Map<String, dynamic>> get _ref =>
       _firestore.collection('meetings');
 
-  Stream<List<MeetingRecord>> watchMeetings(String ownerId) {
-    return _ref
-        .where('ownerId', isEqualTo: ownerId)
-        .orderBy('dateTime')
-        .snapshots()
-        .map((s) => s.docs.map(MeetingRecord.fromFirestore).toList());
+  Stream<List<MeetingRecord>> watchMeetings(AppUser user) {
+    final Stream<QuerySnapshot<Map<String, dynamic>>> stream;
+    if (user.role == UserRole.admin) {
+      stream = _ref.snapshots();
+    } else if (user.role == UserRole.bdm ||
+        user.role == UserRole.salesPerson) {
+      stream = _ref
+          .where(
+            Filter.or(
+              Filter('ownerId', isEqualTo: user.uid),
+              Filter('ownerRole', isEqualTo: UserRole.salesPerson.key),
+            ),
+          )
+          .snapshots();
+    } else if (user.role == UserRole.projectManager) {
+      stream = _ref
+          .where(
+            Filter.or(
+              Filter('ownerId', isEqualTo: user.uid),
+              Filter('ownerRole', isEqualTo: UserRole.projectManager.key),
+              Filter('ownerRole', isEqualTo: UserRole.developer.key),
+            ),
+          )
+          .snapshots();
+    } else if (user.role == UserRole.developer) {
+      stream = _ref
+          .where(
+            Filter.or(
+              Filter('ownerId', isEqualTo: user.uid),
+              Filter('ownerRole', isEqualTo: UserRole.projectManager.key),
+            ),
+          )
+          .snapshots();
+    } else {
+      stream = _ref.where('ownerId', isEqualTo: user.uid).snapshots();
+    }
+
+    return stream.map((s) {
+      final list = s.docs.map(MeetingRecord.fromFirestore).toList();
+      list.sort((a, b) => a.dateTime.compareTo(b.dateTime));
+      return list;
+    });
   }
 
   Future<void> addMeeting({
@@ -37,6 +74,8 @@ class MeetingService {
     required MeetingStatus status,
     required AppUser owner,
     String? relatedLeadName,
+    String? projectId,
+    String? projectName,
   }) async {
     if (title.trim().isEmpty) {
       throw const MeetingServiceException('Meeting title is required.');
@@ -52,7 +91,10 @@ class MeetingService {
       'status': status.key,
       'ownerId': owner.uid,
       'ownerName': owner.name,
+      'ownerRole': owner.role.key,
       'relatedLeadName': relatedLeadName?.trim(),
+      'projectId': projectId,
+      'projectName': projectName?.trim(),
       'createdAt': FieldValue.serverTimestamp(),
       'updatedAt': FieldValue.serverTimestamp(),
     });
@@ -68,6 +110,8 @@ class MeetingService {
     required String participants,
     required MeetingStatus status,
     String? relatedLeadName,
+    String? projectId,
+    String? projectName,
   }) async {
     if (title.trim().isEmpty) {
       throw const MeetingServiceException('Meeting title is required.');
@@ -82,6 +126,8 @@ class MeetingService {
       'participants': participants.trim(),
       'status': status.key,
       'relatedLeadName': relatedLeadName?.trim(),
+      'projectId': projectId,
+      'projectName': projectName?.trim(),
       'updatedAt': FieldValue.serverTimestamp(),
     });
   }

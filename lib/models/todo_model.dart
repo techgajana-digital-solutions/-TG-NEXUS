@@ -46,6 +46,10 @@ class TodoRecord {
     required this.status,
     required this.ownerId,
     required this.ownerName,
+    this.projectId,
+    this.projectName,
+    this.moduleId,
+    this.moduleName,
     this.completedAt,
     this.createdAt,
     this.updatedAt,
@@ -59,6 +63,10 @@ class TodoRecord {
   final TodoStatus status;
   final String ownerId;
   final String ownerName;
+  final String? projectId;
+  final String? projectName;
+  final String? moduleId;
+  final String? moduleName;
   final DateTime? completedAt;
   final DateTime? createdAt;
   final DateTime? updatedAt;
@@ -86,6 +94,10 @@ class TodoRecord {
       status: TodoStatus.fromKey(d['status'] as String?),
       ownerId: (d['ownerId'] as String?) ?? '',
       ownerName: (d['ownerName'] as String?) ?? '',
+      projectId: d['projectId'] as String?,
+      projectName: d['projectName'] as String?,
+      moduleId: d['moduleId'] as String?,
+      moduleName: d['moduleName'] as String?,
       completedAt: (d['completedAt'] as Timestamp?)?.toDate(),
       createdAt: (d['createdAt'] as Timestamp?)?.toDate(),
       updatedAt: (d['updatedAt'] as Timestamp?)?.toDate(),

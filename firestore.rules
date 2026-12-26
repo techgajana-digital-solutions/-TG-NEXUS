@@ -38,6 +38,14 @@ service cloud.firestore {
       return isActiveUser() && callerRole() == 'bdm';
     }
 
+    function isProjectManager() {
+      return isActiveUser() && callerRole() == 'project_manager';
+    }
+
+    function isDeveloper() {
+      return isActiveUser() && callerRole() == 'developer';
+    }
+
     function isCrmUser() {
       return isAdmin() || isBdm() || isSalesPerson();
     }
@@ -64,8 +72,8 @@ service cloud.firestore {
 
     // Users collection: strict RBAC for all 7 roles
     match /users/{uid} {
-      // Admin can read all; BDM can read users (to filter/assign Sales Persons); users can read self
-      allow read: if isAdmin() || isBdm() || (isSignedIn() && request.auth.uid == uid);
+      // Admin, BDM, and Project Manager can read users; users can read self
+      allow read: if isAdmin() || isBdm() || isProjectManager() || (isSignedIn() && request.auth.uid == uid);
 
       allow create: if isAdmin()
         && request.resource.data.uid == uid
@@ -92,7 +100,18 @@ service cloud.firestore {
       ) || (
         isSignedIn()
         && request.auth.uid == uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['passwordSetupStatus', 'updatedAt'])
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.email == resource.data.email
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.status == resource.data.status
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name',
+          'phone',
+          'designation',
+          'bio',
+          'passwordSetupStatus',
+          'updatedAt'
+        ])
       );
 
       allow delete: if isAdmin() && request.auth.uid != uid;
@@ -256,9 +275,13 @@ service cloud.firestore {
       );
     }
 
-    // Meetings (per-user ownership; Admin can read all)
+    // Meetings (per-user ownership; Sales Person meetings shared with Admin/BDM/Sales; PM & Developer project meetings)
     match /meetings/{meetingId} {
-      allow read: if isAdmin() || (isActiveUser() && resource.data.ownerId == request.auth.uid);
+      allow read: if isAdmin()
+        || (isActiveUser() && resource.data.ownerId == request.auth.uid)
+        || (isCrmUser() && resource.data.ownerRole == 'sales_person')
+        || (isProjectManager() && resource.data.ownerRole in ['project_manager', 'developer'])
+        || (isDeveloper() && resource.data.ownerRole == 'project_manager');
       allow create: if isActiveUser()
         && request.resource.data.ownerId == request.auth.uid
         && request.resource.data.title is string
@@ -278,8 +301,18 @@ service cloud.firestore {
       allow delete: if isAdmin() || (isActiveUser() && resource.data.ownerId == request.auth.uid);
     }
 
+    // Per-user last-seen timestamps for sidebar unread badges and notifications
+    match /user_read_states/{uid} {
+      allow read, write: if isActiveUser() && request.auth.uid == uid;
+    }
+
     // BDM Invoices
     match /invoices/{invoiceId} {
+      allow read, create, update, delete: if isAdmin() || isBdm();
+    }
+
+    // BDM Invoice Line-Item Units (e.g. Project, Services, Domain)
+    match /invoice_units/{unitId} {
       allow read, create, update, delete: if isAdmin() || isBdm();
     }
 
@@ -288,14 +321,45 @@ service cloud.firestore {
       allow read, create, update, delete: if isAdmin() || isBdm();
     }
 
-    // Projects (BDM + future PM integration)
+    // Projects (BDM read-only; Project Manager & Admin manage)
     match /projects/{projectId} {
-      allow read, create, update, delete: if isAdmin() || isBdm();
+      allow read: if isAdmin()
+        || isBdm()
+        || isProjectManager()
+        || (isDeveloper() && request.auth.uid in resource.data.assignedDeveloperIds);
+      allow create, update, delete: if isAdmin() || isProjectManager();
     }
 
-    // Requirements & SRS workflow (BDM + future PM integration)
+    // Project Modules (module-level assignment & review workflow)
+    match /project_modules/{moduleId} {
+      allow read: if isAdmin()
+        || isBdm()
+        || isProjectManager()
+        || (isDeveloper() && resource.data.assignedDeveloperId == request.auth.uid);
+      allow create, delete: if isAdmin() || isProjectManager();
+      allow update: if isAdmin()
+        || isProjectManager()
+        || (
+          isDeveloper()
+          && resource.data.assignedDeveloperId == request.auth.uid
+          && resource.data.status != 'approved'
+          && request.resource.data.assignedDeveloperId == resource.data.assignedDeveloperId
+          && request.resource.data.projectId == resource.data.projectId
+          && request.resource.data.status in ['assigned', 'in_progress', 'submitted']
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status',
+            'progressPercent',
+            'submissionNotes',
+            'submittedAt',
+            'history',
+            'updatedAt'
+          ])
+        );
+    }
+
+    // Requirements & SRS workflow (BDM + Project Manager)
     match /requirements/{requirementId} {
-      allow read, create, update, delete: if isAdmin() || isBdm();
+      allow read, create, update, delete: if isAdmin() || isBdm() || isProjectManager();
     }
 
     // BDM Contacts

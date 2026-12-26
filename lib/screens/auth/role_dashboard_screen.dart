@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:tg_nexus/core/theme/app_theme.dart';
 import 'package:tg_nexus/models/app_user.dart';
+import 'package:tg_nexus/widgets/notifications_panel.dart';
 import 'package:tg_nexus/widgets/tg_logo.dart';
 import 'package:tg_nexus/widgets/status_badge.dart';
 
@@ -38,6 +39,8 @@ class RoleDashboardScreen extends StatelessWidget {
           ],
         ),
         actions: [
+          NotificationBellButton(currentUser: user),
+          const SizedBox(width: 8),
           Padding(
             padding: const EdgeInsets.only(right: 16),
             child: OutlinedButton.icon(

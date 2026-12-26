@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:tg_nexus/core/constants/roles.dart';
 import 'package:tg_nexus/core/theme/app_theme.dart';
 import 'package:tg_nexus/core/utils/formatters.dart';
 import 'package:tg_nexus/models/app_user.dart';
 import 'package:tg_nexus/models/meeting_model.dart';
 import 'package:tg_nexus/providers/app_providers.dart';
 import 'package:tg_nexus/services/meeting_service.dart';
+import 'package:tg_nexus/utils/platform_actions.dart';
 import 'package:tg_nexus/widgets/confirm_dialog.dart';
 import 'package:tg_nexus/widgets/empty_state.dart';
 import 'package:tg_nexus/widgets/full_width_table.dart';
@@ -45,6 +47,24 @@ class _MeetingsScreenState extends ConsumerState<MeetingsScreen> {
         duration: const Duration(seconds: 3),
       ),
     );
+  }
+
+  bool _looksLikeLink(String raw) {
+    final s = raw.trim().toLowerCase();
+    return s.startsWith('http://') ||
+        s.startsWith('https://') ||
+        s.contains('meet.google.') ||
+        s.contains('zoom.us') ||
+        s.contains('teams.microsoft.') ||
+        s.startsWith('www.');
+  }
+
+  Future<void> _openMeetingLink(String raw) async {
+    try {
+      await openUrlPlatform(raw.trim());
+    } catch (e) {
+      _toast('Could not open meeting link: $e', isError: true);
+    }
   }
 
   Future<void> _openForm({MeetingRecord? existing}) async {
@@ -223,8 +243,8 @@ class _MeetingsScreenState extends ConsumerState<MeetingsScreen> {
                                 columns: const [
                                   DataColumn(label: Text('DATE & TIME')),
                                   DataColumn(label: Text('TITLE')),
-                                  DataColumn(label: Text('PARTICIPANTS')),
-                                  DataColumn(label: Text('LOCATION')),
+                                  DataColumn(label: Text('CREATED BY')),
+                                  DataColumn(label: Text('MEETING LINK / LOCATION')),
                                   DataColumn(label: Text('STATUS')),
                                   DataColumn(label: Text('ACTIONS')),
                                 ],
@@ -248,22 +268,65 @@ class _MeetingsScreenState extends ConsumerState<MeetingsScreen> {
                                         DataCell(
                                           ConstrainedBox(
                                             constraints: const BoxConstraints(
-                                              maxWidth: 200,
+                                              maxWidth: 180,
                                             ),
                                             child: Text(
-                                              m.participants.isEmpty
+                                              m.ownerName.isEmpty
                                                   ? '—'
-                                                  : m.participants,
+                                                  : m.ownerName,
                                               overflow: TextOverflow.ellipsis,
                                             ),
                                           ),
                                         ),
                                         DataCell(
-                                          Text(
-                                            m.location.isEmpty
-                                                ? '—'
-                                                : m.location,
-                                          ),
+                                          m.location.trim().isEmpty
+                                              ? const Text('—')
+                                              : _looksLikeLink(m.location)
+                                                  ? InkWell(
+                                                      onTap: () =>
+                                                          _openMeetingLink(
+                                                        m.location,
+                                                      ),
+                                                      child: Row(
+                                                        mainAxisSize:
+                                                            MainAxisSize.min,
+                                                        children: [
+                                                          const Icon(
+                                                            Icons
+                                                                .videocam_outlined,
+                                                            size: 16,
+                                                            color: AppTheme
+                                                                .primary,
+                                                          ),
+                                                          const SizedBox(
+                                                              width: 6),
+                                                          ConstrainedBox(
+                                                            constraints:
+                                                                const BoxConstraints(
+                                                              maxWidth: 220,
+                                                            ),
+                                                            child: Text(
+                                                              m.location,
+                                                              overflow:
+                                                                  TextOverflow
+                                                                      .ellipsis,
+                                                              style:
+                                                                  const TextStyle(
+                                                                color: AppTheme
+                                                                    .primary,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w600,
+                                                                decoration:
+                                                                    TextDecoration
+                                                                        .underline,
+                                                              ),
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    )
+                                                  : Text(m.location),
                                         ),
                                         DataCell(
                                           StatusBadge(
@@ -275,25 +338,44 @@ class _MeetingsScreenState extends ConsumerState<MeetingsScreen> {
                                           Row(
                                             mainAxisSize: MainAxisSize.min,
                                             children: [
-                                              IconButton(
-                                                tooltip: 'Edit Meeting',
-                                                onPressed: () =>
-                                                    _openForm(existing: m),
-                                                icon: const Icon(
-                                                  Icons.edit_outlined,
-                                                  size: 19,
+                                              if (_looksLikeLink(m.location))
+                                                IconButton(
+                                                  tooltip: 'Join Meeting Link',
+                                                  onPressed: () =>
+                                                      _openMeetingLink(
+                                                    m.location,
+                                                  ),
+                                                  icon: const Icon(
+                                                    Icons.open_in_new_rounded,
+                                                    size: 18,
+                                                    color: AppTheme.primary,
+                                                  ),
                                                 ),
-                                              ),
-                                              IconButton(
-                                                tooltip: 'Delete Meeting',
-                                                onPressed: () =>
-                                                    _deleteMeeting(m),
-                                                icon: const Icon(
-                                                  Icons.delete_outline_rounded,
-                                                  size: 19,
-                                                  color: AppTheme.danger,
+                                              if (m.ownerId ==
+                                                      widget.currentUser.uid ||
+                                                  widget.currentUser.role ==
+                                                      UserRole.admin) ...[
+                                                IconButton(
+                                                  tooltip: 'Edit Meeting',
+                                                  onPressed: () =>
+                                                      _openForm(existing: m),
+                                                  icon: const Icon(
+                                                    Icons.edit_outlined,
+                                                    size: 19,
+                                                  ),
                                                 ),
-                                              ),
+                                                IconButton(
+                                                  tooltip: 'Delete Meeting',
+                                                  onPressed: () =>
+                                                      _deleteMeeting(m),
+                                                  icon: const Icon(
+                                                    Icons
+                                                        .delete_outline_rounded,
+                                                    size: 19,
+                                                    color: AppTheme.danger,
+                                                  ),
+                                                ),
+                                              ],
                                             ],
                                           ),
                                         ),
@@ -341,16 +423,21 @@ class _MeetingFormDialogState extends ConsumerState<_MeetingFormDialog> {
   late final TextEditingController _titleCtrl;
   late final TextEditingController _descCtrl;
   late final TextEditingController _locCtrl;
-  late final TextEditingController _partCtrl;
   late final TextEditingController _leadCtrl;
   late final TextEditingController _durCtrl;
+  late final TextEditingController _participantsCtrl;
 
   late DateTime _dateTime;
   late MeetingStatus _status;
+  String? _projectId;
+  String? _projectName;
   bool _submitting = false;
   String? _error;
 
   bool get _isEdit => widget.existing != null;
+  bool get _isTechRole =>
+      widget.currentUser.role == UserRole.projectManager ||
+      widget.currentUser.role == UserRole.developer;
 
   @override
   void initState() {
@@ -359,11 +446,13 @@ class _MeetingFormDialogState extends ConsumerState<_MeetingFormDialog> {
     _titleCtrl = TextEditingController(text: m?.title ?? '');
     _descCtrl = TextEditingController(text: m?.description ?? '');
     _locCtrl = TextEditingController(text: m?.location ?? '');
-    _partCtrl = TextEditingController(text: m?.participants ?? '');
     _leadCtrl = TextEditingController(text: m?.relatedLeadName ?? '');
     _durCtrl = TextEditingController(text: '${m?.durationMinutes ?? 30}');
+    _participantsCtrl = TextEditingController(text: m?.participants ?? '');
     _dateTime = m?.dateTime ?? DateTime.now().add(const Duration(hours: 1));
     _status = m?.status ?? MeetingStatus.scheduled;
+    _projectId = m?.projectId;
+    _projectName = m?.projectName;
   }
 
   @override
@@ -371,9 +460,9 @@ class _MeetingFormDialogState extends ConsumerState<_MeetingFormDialog> {
     _titleCtrl.dispose();
     _descCtrl.dispose();
     _locCtrl.dispose();
-    _partCtrl.dispose();
     _leadCtrl.dispose();
     _durCtrl.dispose();
+    _participantsCtrl.dispose();
     super.dispose();
   }
 
@@ -412,9 +501,11 @@ class _MeetingFormDialogState extends ConsumerState<_MeetingFormDialog> {
           dateTime: _dateTime,
           durationMinutes: dur,
           location: _locCtrl.text,
-          participants: _partCtrl.text,
+          participants: _participantsCtrl.text,
           status: _status,
           relatedLeadName: _leadCtrl.text,
+          projectId: _projectId,
+          projectName: _projectName,
         );
       } else {
         await svc.addMeeting(
@@ -423,10 +514,12 @@ class _MeetingFormDialogState extends ConsumerState<_MeetingFormDialog> {
           dateTime: _dateTime,
           durationMinutes: dur,
           location: _locCtrl.text,
-          participants: _partCtrl.text,
+          participants: _participantsCtrl.text,
           status: _status,
           owner: widget.currentUser,
           relatedLeadName: _leadCtrl.text,
+          projectId: _projectId,
+          projectName: _projectName,
         );
       }
       if (mounted) {
@@ -496,14 +589,6 @@ class _MeetingFormDialogState extends ConsumerState<_MeetingFormDialog> {
                   ],
                 ),
                 const SizedBox(height: 12),
-                TextFormField(
-                  controller: _partCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Participants',
-                    hintText: 'e.g. Client Name, BDM',
-                  ),
-                ),
-                const SizedBox(height: 12),
                 Row(
                   children: [
                     Expanded(
@@ -538,6 +623,56 @@ class _MeetingFormDialogState extends ConsumerState<_MeetingFormDialog> {
                   ],
                 ),
                 const SizedBox(height: 12),
+                if (_isTechRole) ...[
+                  TextFormField(
+                    controller: _participantsCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Participants (Optional)',
+                      hintText: 'e.g. PM, Lead Developer, Client',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Consumer(
+                    builder: (context, ref, _) {
+                      final projects =
+                          ref.watch(projectsStreamProvider).value ?? const [];
+                      return DropdownButtonFormField<String?>(
+                        isExpanded: true,
+                        initialValue: projects.any((p) => p.id == _projectId)
+                            ? _projectId
+                            : null,
+                        decoration: const InputDecoration(
+                          labelText: 'Linked Project (Optional)',
+                        ),
+                        items: [
+                          const DropdownMenuItem<String?>(
+                            value: null,
+                            child: Text('None'),
+                          ),
+                          for (final p in projects)
+                            DropdownMenuItem<String?>(
+                              value: p.id,
+                              child: Text(
+                                p.name,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                        ],
+                        onChanged: (v) {
+                          setState(() {
+                            _projectId = v;
+                            _projectName = v == null
+                                ? null
+                                : projects
+                                    .firstWhere((p) => p.id == v)
+                                    .name;
+                          });
+                        },
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 TextFormField(
                   controller: _leadCtrl,
                   decoration: const InputDecoration(

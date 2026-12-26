@@ -32,8 +32,6 @@ class _QuotationsScreenState extends ConsumerState<QuotationsScreen>
   String _search = '';
   QuotationStatus? _statusFilter;
   int _currentPage = 0;
-  bool _isBuilding = false;
-  QuotationRecord? _editingQuotation;
   QuotationRecord? _pendingWhatsAppQuotation;
   bool _askingSendConfirmation = false;
 
@@ -80,10 +78,28 @@ class _QuotationsScreenState extends ConsumerState<QuotationsScreen>
   }
 
   Future<void> _openForm({QuotationRecord? existing}) async {
-    setState(() {
-      _isBuilding = true;
-      _editingQuotation = existing;
-    });
+    final isEditResult = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (ctx) => Scaffold(
+          backgroundColor: AppTheme.background,
+          body: SafeArea(
+            child: _QuotationBuilderView(
+              currentUser: widget.currentUser,
+              existing: existing,
+              onCancel: () => Navigator.of(ctx).pop(),
+              onSaved: (isEdit) => Navigator.of(ctx).pop(isEdit),
+            ),
+          ),
+        ),
+      ),
+    );
+    if (isEditResult != null && mounted) {
+      _toast(
+        isEditResult
+            ? 'Quotation updated & sent to Admin.'
+            : 'Quotation sent to Admin for approval.',
+      );
+    }
   }
 
   Future<void> _reviewQuotation(QuotationRecord quo, bool accept) async {
@@ -114,6 +130,21 @@ class _QuotationsScreenState extends ConsumerState<QuotationsScreen>
     }
   }
 
+  Future<void> _downloadQuotationPdf(QuotationRecord quo) async {
+    try {
+      final bytes = await PdfService.buildQuotationPdfBytes(quo);
+      final safeName =
+          quo.quotationNumber.replaceAll(RegExp(r'[/\\:*?"<>|]'), '-');
+      final savedPath = await downloadPdfPlatform(
+        pdfBytes: bytes,
+        safeName: safeName,
+      );
+      _toast('PDF downloaded to $savedPath');
+    } catch (e) {
+      _toast('Failed to download PDF: $e', isError: true);
+    }
+  }
+
   Future<void> _sendToClient(QuotationRecord quo) async {
     try {
       final bytes = await PdfService.buildQuotationPdfBytes(quo);
@@ -124,14 +155,14 @@ class _QuotationsScreenState extends ConsumerState<QuotationsScreen>
 
       _pendingWhatsAppQuotation = quo;
 
-      await sendQuotationOnWhatsAppPlatform(
+      final savedPath = await sendQuotationOnWhatsAppPlatform(
         pdfBytes: bytes,
         safeName: safeName,
         phone: phone,
       );
 
       _toast(
-        'Client WhatsApp opened & PDF ready ($safeName.pdf).',
+        'PDF downloaded ($savedPath) & copied! Press Ctrl+V in WhatsApp to send.',
       );
     } catch (e) {
       _pendingWhatsAppQuotation = null;
@@ -302,12 +333,16 @@ class _QuotationsScreenState extends ConsumerState<QuotationsScreen>
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
-                    OutlinedButton.icon(
-                      onPressed: () => PdfService.previewQuotation(quo),
-                      icon: const Icon(Icons.download_rounded, size: 17),
-                      label: const Text('Download / Print PDF'),
-                    ),
-                    const SizedBox(width: 8),
+                    if (_isAdmin ||
+                        quo.status == QuotationStatus.accepted ||
+                        quo.status == QuotationStatus.sentToClient) ...[
+                      OutlinedButton.icon(
+                        onPressed: () => PdfService.previewQuotation(quo),
+                        icon: const Icon(Icons.download_rounded, size: 17),
+                        label: const Text('Download / Print PDF'),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
                     if (_isAdmin &&
                         quo.status == QuotationStatus.pendingAdmin) ...[
                       OutlinedButton.icon(
@@ -411,28 +446,6 @@ class _QuotationsScreenState extends ConsumerState<QuotationsScreen>
 
   @override
   Widget build(BuildContext context) {
-    if (_isBuilding && !_isAdmin) {
-      return _QuotationBuilderView(
-        currentUser: widget.currentUser,
-        existing: _editingQuotation,
-        onCancel: () => setState(() {
-          _isBuilding = false;
-          _editingQuotation = null;
-        }),
-        onSaved: (isEdit) {
-          setState(() {
-            _isBuilding = false;
-            _editingQuotation = null;
-          });
-          _toast(
-            isEdit
-                ? 'Quotation updated & sent to Admin.'
-                : 'Quotation sent to Admin for approval.',
-          );
-        },
-      );
-    }
-
     final quotationsAsync = ref.watch(quotationsStreamProvider);
 
     return Padding(
@@ -667,6 +680,26 @@ class _QuotationsScreenState extends ConsumerState<QuotationsScreen>
                                                   size: 19,
                                                 ),
                                               ),
+                                              if (_isAdmin ||
+                                                  quo.status ==
+                                                      QuotationStatus
+                                                          .accepted ||
+                                                  quo.status ==
+                                                      QuotationStatus
+                                                          .sentToClient)
+                                                IconButton(
+                                                  key: ValueKey(
+                                                    '${quo.id}_download',
+                                                  ),
+                                                  tooltip: 'Download PDF',
+                                                  onPressed: () =>
+                                                      _downloadQuotationPdf(quo),
+                                                  icon: const Icon(
+                                                    Icons.download_rounded,
+                                                    size: 19,
+                                                    color: AppTheme.primary,
+                                                  ),
+                                                ),
                                               if (!_isAdmin &&
                                                   (quo.status ==
                                                           QuotationStatus
@@ -688,22 +721,6 @@ class _QuotationsScreenState extends ConsumerState<QuotationsScreen>
                                                   ),
                                                 )
                                               else ...[
-                                                IconButton(
-                                                  key:
-                                                      ValueKey('${quo.id}_pdf'),
-                                                  tooltip:
-                                                      'Generate / Print PDF',
-                                                  onPressed: () =>
-                                                      PdfService.previewQuotation(
-                                                    quo,
-                                                  ),
-                                                  icon: const Icon(
-                                                    Icons
-                                                        .picture_as_pdf_outlined,
-                                                    size: 19,
-                                                    color: AppTheme.primary,
-                                                  ),
-                                                ),
                                                 if (_isAdmin &&
                                                     quo.status ==
                                                         QuotationStatus
@@ -846,9 +863,14 @@ class _QuotationsScreenState extends ConsumerState<QuotationsScreen>
 }
 
 class _QuotationDocumentPreview extends StatelessWidget {
-  const _QuotationDocumentPreview({required this.quo});
+  const _QuotationDocumentPreview({
+    required this.quo,
+    this.onReorderSections,
+  });
 
   final QuotationRecord quo;
+  final void Function(int oldIndex, int newIndex, List<String> visibleKeys)?
+      onReorderSections;
 
   List<String> _linesOf(String raw) => raw
       .split('\n')
@@ -910,18 +932,39 @@ class _QuotationDocumentPreview extends StatelessWidget {
     final cancelLines = _linesOf(quo.cancellationPolicy);
 
     var secIdx = 1;
-    Widget secHeader(String title) {
+    Widget secHeader(String title, {int? dragIndex}) {
       secIdx++;
+      final titleText = Text(
+        '$secIdx. $title',
+        style: const TextStyle(
+          fontSize: 15,
+          fontWeight: FontWeight.w800,
+          color: AppTheme.textPrimary,
+        ),
+      );
       return Padding(
         padding: const EdgeInsets.only(top: 18, bottom: 8),
-        child: Text(
-          '$secIdx. $title',
-          style: const TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w800,
-            color: AppTheme.textPrimary,
-          ),
-        ),
+        child: dragIndex == null
+            ? titleText
+            : Row(
+                children: [
+                  ReorderableDragStartListener(
+                    index: dragIndex,
+                    child: MouseRegion(
+                      cursor: SystemMouseCursors.grab,
+                      child: Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: Icon(
+                          Icons.drag_indicator_rounded,
+                          size: 18,
+                          color: AppTheme.primary.withValues(alpha: 0.7),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Expanded(child: titleText),
+                ],
+              ),
       );
     }
 
@@ -1254,66 +1297,294 @@ class _QuotationDocumentPreview extends StatelessWidget {
           'GST is not applicable. Techgajana Pvt. Ltd. is not registered under GST.',
           style: TextStyle(fontSize: 12.5, fontStyle: FontStyle.italic),
         ),
-        if (scopeLines.isNotEmpty) ...[
-          secHeader('Scope of Work'),
-          for (final line in scopeLines) bullet(line),
-        ],
-        if (paymentLines.isNotEmpty) ...[
-          secHeader('Payment Terms'),
-          for (final line in paymentLines) bullet(line),
-        ],
-        if (quo.timeline.trim().isNotEmpty) ...[
-          secHeader('Timeline'),
-          Text(
-            quo.timeline.trim(),
-            style: const TextStyle(fontSize: 13.5, height: 1.45),
-          ),
-        ],
-        if (termsLines.isNotEmpty) ...[
-          secHeader('Terms & Conditions'),
-          for (var i = 0; i < termsLines.length; i++)
-            Padding(
-              padding: const EdgeInsets.only(left: 16, bottom: 4),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('${i + 1}.  ', style: const TextStyle(fontSize: 13.5)),
-                  Expanded(
-                    child: Text(
-                      termsLines[i],
-                      style: const TextStyle(fontSize: 13.5, height: 1.4),
+        ...() {
+          final entries = <MapEntry<String, Widget>>[];
+          final visibleKeys = <String>[];
+
+          for (final key in quo.resolvedSectionOrder) {
+            if (key.startsWith('custom:')) {
+              for (var i = 0; i < quo.customSections.length; i++) {
+                final cs = quo.customSections[i];
+                final csKey =
+                    'custom:${cs.id.isNotEmpty ? cs.id : i}';
+                if (key == csKey &&
+                    (cs.heading.trim().isNotEmpty || cs.rows.isNotEmpty)) {
+                  final dragIdx =
+                      onReorderSections != null ? visibleKeys.length : null;
+                  visibleKeys.add(key);
+                  entries.add(
+                    MapEntry(
+                      key,
+                      Column(
+                        key: ValueKey(key),
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          secHeader(
+                            cs.heading.trim().isNotEmpty
+                                ? cs.heading.trim()
+                                : 'Details',
+                            dragIndex: dragIdx,
+                          ),
+                          if (cs.description.trim().isNotEmpty) ...[
+                            Text(
+                              cs.description.trim(),
+                              style: const TextStyle(
+                                fontSize: 13.5,
+                                height: 1.45,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                          ],
+                          if (cs.columns.isNotEmpty)
+                            Container(
+                              decoration: const BoxDecoration(
+                                border: Border(
+                                  top: BorderSide(
+                                    color: AppTheme.textPrimary,
+                                    width: 1.2,
+                                  ),
+                                  bottom: BorderSide(
+                                    color: AppTheme.textPrimary,
+                                    width: 1.2,
+                                  ),
+                                ),
+                              ),
+                              child: Column(
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 8,
+                                    ),
+                                    decoration: const BoxDecoration(
+                                      border: Border(
+                                        bottom: BorderSide(
+                                          color: AppTheme.textPrimary,
+                                          width: 1,
+                                        ),
+                                      ),
+                                    ),
+                                    child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        for (final col in cs.columns)
+                                          Expanded(
+                                            child: Padding(
+                                              padding: const EdgeInsets.only(
+                                                right: 8,
+                                              ),
+                                              child: Text(
+                                                col,
+                                                style: const TextStyle(
+                                                  fontWeight: FontWeight.w700,
+                                                  fontSize: 13,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                  for (final row in cs.rows)
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 7,
+                                      ),
+                                      child: Row(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          for (var c = 0;
+                                              c < cs.columns.length;
+                                              c++)
+                                            Expanded(
+                                              child: Padding(
+                                                padding: const EdgeInsets.only(
+                                                  right: 8,
+                                                ),
+                                                child: Text(
+                                                  c < row.length ? row[c] : '',
+                                                  style: const TextStyle(
+                                                    fontSize: 13,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
+                  );
+                }
+              }
+            } else if (key == 'scope' &&
+                (quo.scopeSections.isNotEmpty || scopeLines.isNotEmpty)) {
+              final dragIdx =
+                  onReorderSections != null ? visibleKeys.length : null;
+              visibleKeys.add(key);
+              entries.add(
+                MapEntry(
+                  key,
+                  Column(
+                    key: ValueKey(key),
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      secHeader('Scope of Work', dragIndex: dragIdx),
+                      if (quo.scopeSections.isNotEmpty)
+                        for (final ss in quo.scopeSections) ...[
+                          if (ss.heading.trim().isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 10, bottom: 5),
+                              child: Text(
+                                ss.heading.trim(),
+                                style: const TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppTheme.textPrimary,
+                                ),
+                              ),
+                            ),
+                          for (final pt in ss.points) bullet(pt),
+                        ]
+                      else
+                        for (final line in scopeLines) bullet(line),
+                    ],
                   ),
-                ],
-              ),
+                ),
+              );
+            } else if (key == 'payment' && paymentLines.isNotEmpty) {
+              final dragIdx =
+                  onReorderSections != null ? visibleKeys.length : null;
+              visibleKeys.add(key);
+              entries.add(
+                MapEntry(
+                  key,
+                  Column(
+                    key: ValueKey(key),
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      secHeader('Payment Terms', dragIndex: dragIdx),
+                      for (final line in paymentLines) bullet(line),
+                    ],
+                  ),
+                ),
+              );
+            } else if (key == 'timeline' && quo.timeline.trim().isNotEmpty) {
+              final dragIdx =
+                  onReorderSections != null ? visibleKeys.length : null;
+              visibleKeys.add(key);
+              entries.add(
+                MapEntry(
+                  key,
+                  Column(
+                    key: ValueKey(key),
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      secHeader('Timeline', dragIndex: dragIdx),
+                      Text(
+                        quo.timeline.trim(),
+                        style: const TextStyle(fontSize: 13.5, height: 1.45),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            } else if (key == 'terms' && termsLines.isNotEmpty) {
+              final dragIdx =
+                  onReorderSections != null ? visibleKeys.length : null;
+              visibleKeys.add(key);
+              entries.add(
+                MapEntry(
+                  key,
+                  Column(
+                    key: ValueKey(key),
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      secHeader('Terms & Conditions', dragIndex: dragIdx),
+                      for (var i = 0; i < termsLines.length; i++)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 16, bottom: 4),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '${i + 1}.  ',
+                                style: const TextStyle(fontSize: 13.5),
+                              ),
+                              Expanded(
+                                child: Text(
+                                  termsLines[i],
+                                  style: const TextStyle(
+                                    fontSize: 13.5,
+                                    height: 1.4,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              );
+            } else if (key == 'cancellation' && cancelLines.isNotEmpty) {
+              final dragIdx =
+                  onReorderSections != null ? visibleKeys.length : null;
+              visibleKeys.add(key);
+              entries.add(
+                MapEntry(
+                  key,
+                  Column(
+                    key: ValueKey(key),
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      secHeader('Cancellation Policy', dragIndex: dragIdx),
+                      for (final line in cancelLines) bullet(line),
+                    ],
+                  ),
+                ),
+              );
+            }
+          }
+
+          if (onReorderSections == null) {
+            return entries.map((e) => e.value).toList();
+          }
+          return [
+            ReorderableListView(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              buildDefaultDragHandles: false,
+              onReorderItem: (oldIndex, newIndex) =>
+                  onReorderSections!(oldIndex, newIndex, visibleKeys),
+              children: [
+                for (final entry in entries)
+                  KeyedSubtree(
+                    key: ValueKey('reorder_${entry.key}'),
+                    child: entry.value,
+                  ),
+              ],
             ),
-        ],
+          ];
+        }(),
             ],
           ),
         ),
         const SizedBox(height: 18),
         pageCard(
-          ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 720),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (cancelLines.isNotEmpty) ...[
-                      Text(
-                        '${secIdx + 1}. Cancellation Policy',
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                          color: AppTheme.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      for (final line in cancelLines) bullet(line),
-                    ],
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
                     if (quo.notes.trim().isNotEmpty) ...[
                       const SizedBox(height: 14),
                       Text(
@@ -1388,7 +1659,6 @@ class _QuotationDocumentPreview extends StatelessWidget {
               ],
             ),
           ),
-        ),
       ],
     );
   }
@@ -1430,6 +1700,9 @@ class _QuotationBuilderViewState extends ConsumerState<_QuotationBuilderView> {
   late final TextEditingController _notesCtrl;
 
   late List<_QEditableLineItem> _items;
+  late List<_QCustomSectionEditor> _customSections;
+  late List<_QScopeSectionEditor> _scopeSections;
+  late List<String> _sectionOrder;
   late DateTime _issueDate;
   late DateTime _validUntil;
   bool _submitting = false;
@@ -1490,6 +1763,22 @@ class _QuotationBuilderViewState extends ConsumerState<_QuotationBuilderView> {
             )
             .toList()
         : [_QEditableLineItem()];
+    _customSections = e != null && e.customSections.isNotEmpty
+        ? e.customSections.map(_QCustomSectionEditor.fromModel).toList()
+        : <_QCustomSectionEditor>[];
+    if (e != null && e.scopeSections.isNotEmpty) {
+      _scopeSections =
+          e.scopeSections.map(_QScopeSectionEditor.fromModel).toList();
+    } else if (e != null && e.scopeOfWork.trim().isNotEmpty) {
+      _scopeSections = [
+        _QScopeSectionEditor(pointsText: e.scopeOfWork.trim()),
+      ];
+    } else {
+      _scopeSections = [_QScopeSectionEditor()];
+    }
+    _sectionOrder = e != null
+        ? List<String>.from(e.resolvedSectionOrder)
+        : List<String>.from(QuotationRecord.kDefaultSectionOrder);
   }
 
   @override
@@ -1511,7 +1800,49 @@ class _QuotationBuilderViewState extends ConsumerState<_QuotationBuilderView> {
     for (final i in _items) {
       i.dispose();
     }
+    for (final s in _customSections) {
+      s.dispose();
+    }
+    for (final s in _scopeSections) {
+      s.dispose();
+    }
     super.dispose();
+  }
+
+  List<QuotationCustomSection> _buildCustomSections() =>
+      _customSections.map((s) => s.toModel()).toList();
+
+  List<QuotationScopeSection> _buildScopeSections() => _scopeSections
+      .map((s) => s.toModel())
+      .where((s) => s.heading.isNotEmpty || s.points.isNotEmpty)
+      .toList();
+
+  void _onReorderSections(
+    int oldIndex,
+    int newIndex,
+    List<String> visibleKeys,
+  ) {
+    if (oldIndex < 0 ||
+        oldIndex >= visibleKeys.length ||
+        newIndex < 0 ||
+        newIndex >= visibleKeys.length) {
+      return;
+    }
+    final movedKey = visibleKeys[oldIndex];
+    final targetKey = visibleKeys[newIndex];
+    setState(() {
+      final order = List<String>.from(_buildLivePreview().resolvedSectionOrder);
+      order.remove(movedKey);
+      final targetIdx = order.indexOf(targetKey);
+      if (targetIdx == -1) {
+        order.add(movedKey);
+      } else if (oldIndex < newIndex) {
+        order.insert(targetIdx + 1, movedKey);
+      } else {
+        order.insert(targetIdx, movedKey);
+      }
+      _sectionOrder = order;
+    });
   }
 
   BillingTotals get _totals {
@@ -1567,6 +1898,9 @@ class _QuotationBuilderViewState extends ConsumerState<_QuotationBuilderView> {
             timeline: _timelineCtrl.text,
             termsAndConditions: _termsCtrl.text,
             cancellationPolicy: _cancelCtrl.text,
+            customSections: _buildCustomSections(),
+            scopeSections: _buildScopeSections(),
+            sectionOrder: _sectionOrder,
             actor: widget.currentUser,
           );
       if (mounted) {
@@ -1616,6 +1950,9 @@ class _QuotationBuilderViewState extends ConsumerState<_QuotationBuilderView> {
       timeline: _timelineCtrl.text,
       termsAndConditions: _termsCtrl.text,
       cancellationPolicy: _cancelCtrl.text,
+      customSections: _buildCustomSections(),
+      scopeSections: _buildScopeSections(),
+      sectionOrder: _sectionOrder,
       createdBy: widget.currentUser.uid,
       createdByName: widget.currentUser.name,
     );
@@ -1918,20 +2255,265 @@ class _QuotationBuilderViewState extends ConsumerState<_QuotationBuilderView> {
                 ],
               ),
               const SizedBox(height: 20),
-              const Text(
-                '2. Scope of Work',
-                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Additional Table Sections (Optional)',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => setState(
+                      () => _customSections.add(_QCustomSectionEditor()),
+                    ),
+                    icon: const Icon(Icons.add_rounded, size: 17),
+                    label: const Text('Add Table Section'),
+                  ),
+                ],
+              ),
+              for (var sIdx = 0; sIdx < _customSections.length; sIdx++) ...[
+                const SizedBox(height: 12),
+                Builder(
+                  builder: (context) {
+                    final sec = _customSections[sIdx];
+                    return Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: AppTheme.surfaceSubtle,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: AppTheme.border),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextFormField(
+                                  controller: sec.headingCtrl,
+                                  onChanged: (_) => setState(() {}),
+                                  decoration: const InputDecoration(
+                                    labelText: 'Section Heading',
+                                    hintText:
+                                        'e.g. Estimated Third-Party Running Costs / Delivery Plan',
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              IconButton(
+                                tooltip: 'Delete Section',
+                                onPressed: () {
+                                  setState(() {
+                                    sec.dispose();
+                                    _customSections.removeAt(sIdx);
+                                  });
+                                },
+                                icon: const Icon(
+                                  Icons.delete_outline_rounded,
+                                  color: AppTheme.danger,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          TextFormField(
+                            controller: sec.descCtrl,
+                            onChanged: (_) => setState(() {}),
+                            maxLines: 2,
+                            decoration: const InputDecoration(
+                              labelText: 'Paragraph / Description (Optional)',
+                              hintText:
+                                  'Optional note shown above this table...',
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              const Text(
+                                'Table Columns',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 12.5,
+                                ),
+                              ),
+                              const Spacer(),
+                              TextButton.icon(
+                                onPressed: () => setState(() => sec.addColumn()),
+                                icon: const Icon(Icons.add_rounded, size: 16),
+                                label: const Text('Add Column'),
+                              ),
+                            ],
+                          ),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              for (var c = 0; c < sec.columnCtrls.length; c++)
+                                SizedBox(
+                                  width: 155,
+                                  child: TextFormField(
+                                    controller: sec.columnCtrls[c],
+                                    onChanged: (_) => setState(() {}),
+                                    decoration: InputDecoration(
+                                      labelText: 'Col ${c + 1}',
+                                      suffixIcon: sec.columnCtrls.length > 1
+                                          ? IconButton(
+                                              icon: const Icon(
+                                                Icons.close_rounded,
+                                                size: 16,
+                                              ),
+                                              onPressed: () => setState(
+                                                () => sec.removeColumn(c),
+                                              ),
+                                            )
+                                          : null,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              const Text(
+                                'Table Rows',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 12.5,
+                                ),
+                              ),
+                              const Spacer(),
+                              TextButton.icon(
+                                onPressed: () => setState(() => sec.addRow()),
+                                icon: const Icon(Icons.add_rounded, size: 16),
+                                label: const Text('Add Item'),
+                              ),
+                            ],
+                          ),
+                          for (var r = 0; r < sec.rowCtrls.length; r++)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  for (var c = 0;
+                                      c < sec.columnCtrls.length;
+                                      c++) ...[
+                                    Expanded(
+                                      child: TextFormField(
+                                        controller: sec.rowCtrls[r][c],
+                                        onChanged: (_) => setState(() {}),
+                                        decoration: InputDecoration(
+                                          hintText:
+                                              sec.columnCtrls[c].text.isEmpty
+                                                  ? 'Col ${c + 1}'
+                                                  : sec.columnCtrls[c].text,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                  ],
+                                  IconButton(
+                                    tooltip: 'Remove Row',
+                                    onPressed: sec.rowCtrls.length > 1
+                                        ? () => setState(() => sec.removeRow(r))
+                                        : null,
+                                    icon: const Icon(
+                                      Icons.remove_circle_outline_rounded,
+                                      size: 19,
+                                      color: AppTheme.danger,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ],
+              const SizedBox(height: 20),
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Scope of Work',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => setState(
+                      () => _scopeSections.add(_QScopeSectionEditor()),
+                    ),
+                    icon: const Icon(Icons.add_rounded, size: 17),
+                    label: const Text('Add Heading'),
+                  ),
+                ],
               ),
               const SizedBox(height: 8),
-              TextFormField(
-                controller: _scopeCtrl,
-                onChanged: (_) => setState(() {}),
-                maxLines: 4,
-                decoration: const InputDecoration(
-                  hintText:
-                      'One bullet per line (e.g. Single-page portfolio landing page)',
+              for (var i = 0; i < _scopeSections.length; i++) ...[
+                Container(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppTheme.surfaceSubtle,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: AppTheme.border),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextFormField(
+                              controller: _scopeSections[i].headingCtrl,
+                              onChanged: (_) => setState(() {}),
+                              decoration: const InputDecoration(
+                                labelText: 'Sub-Heading (e.g. 1.1 Registration)',
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          IconButton(
+                            tooltip: 'Delete Heading',
+                            onPressed: () {
+                              setState(() {
+                                _scopeSections[i].dispose();
+                                _scopeSections.removeAt(i);
+                              });
+                            },
+                            icon: const Icon(
+                              Icons.delete_outline_rounded,
+                              color: AppTheme.danger,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      TextFormField(
+                        controller: _scopeSections[i].pointsCtrl,
+                        onChanged: (_) => setState(() {}),
+                        maxLines: 4,
+                        decoration: const InputDecoration(
+                          labelText: 'Points (one bullet per line)',
+                          hintText:
+                              'Enter each point on a new line...',
+                          alignLabelWithHint: true,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
+              ],
               const SizedBox(height: 18),
               const Text(
                 '3. Payment Terms',
@@ -2058,7 +2640,10 @@ class _QuotationBuilderViewState extends ConsumerState<_QuotationBuilderView> {
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 740),
-                  child: _QuotationDocumentPreview(quo: livePreview),
+                  child: _QuotationDocumentPreview(
+                    quo: livePreview,
+                    onReorderSections: _onReorderSections,
+                  ),
                 ),
               ),
             ),
@@ -2249,5 +2834,145 @@ class _CorrectionNoteDialogState extends State<_CorrectionNoteDialog> {
         ),
       ],
     );
+  }
+}
+
+class _QCustomSectionEditor {
+  _QCustomSectionEditor({
+    String? id,
+    String heading = '',
+    String description = '',
+    List<String>? columns,
+    List<List<String>>? rows,
+  })  : id = (id != null && id.isNotEmpty)
+            ? id
+            : 'sec_${DateTime.now().microsecondsSinceEpoch}',
+        headingCtrl = TextEditingController(text: heading),
+        descCtrl = TextEditingController(text: description),
+        columnCtrls = (columns != null && columns.isNotEmpty
+                ? columns
+                : ['Service', 'Used for', 'Approximate cost'])
+            .map((c) => TextEditingController(text: c))
+            .toList(),
+        rowCtrls = [] {
+    final colCount = columnCtrls.length;
+    final sourceRows =
+        (rows != null && rows.isNotEmpty) ? rows : [List.filled(colCount, '')];
+    for (final r in sourceRows) {
+      rowCtrls.add(
+        List.generate(
+          colCount,
+          (i) => TextEditingController(text: i < r.length ? r[i] : ''),
+        ),
+      );
+    }
+  }
+
+  factory _QCustomSectionEditor.fromModel(QuotationCustomSection m) {
+    return _QCustomSectionEditor(
+      id: m.id,
+      heading: m.heading,
+      description: m.description,
+      columns: m.columns,
+      rows: m.rows,
+    );
+  }
+
+  final String id;
+  final TextEditingController headingCtrl;
+  final TextEditingController descCtrl;
+  final List<TextEditingController> columnCtrls;
+  final List<List<TextEditingController>> rowCtrls;
+
+  void addColumn() {
+    columnCtrls.add(TextEditingController(text: 'Column ${columnCtrls.length + 1}'));
+    for (final row in rowCtrls) {
+      row.add(TextEditingController());
+    }
+  }
+
+  void removeColumn(int index) {
+    if (columnCtrls.length <= 1) return;
+    columnCtrls[index].dispose();
+    columnCtrls.removeAt(index);
+    for (final row in rowCtrls) {
+      row[index].dispose();
+      row.removeAt(index);
+    }
+  }
+
+  void addRow() {
+    rowCtrls.add(
+      List.generate(columnCtrls.length, (_) => TextEditingController()),
+    );
+  }
+
+  void removeRow(int index) {
+    if (rowCtrls.length <= 1) return;
+    for (final c in rowCtrls[index]) {
+      c.dispose();
+    }
+    rowCtrls.removeAt(index);
+  }
+
+  QuotationCustomSection toModel() {
+    return QuotationCustomSection(
+      id: id,
+      heading: headingCtrl.text.trim(),
+      description: descCtrl.text.trim(),
+      columns: columnCtrls.map((c) => c.text.trim()).toList(),
+      rows: rowCtrls
+          .map((r) => r.map((c) => c.text.trim()).toList())
+          .where((r) => r.any((cell) => cell.isNotEmpty))
+          .toList(),
+    );
+  }
+
+  void dispose() {
+    headingCtrl.dispose();
+    descCtrl.dispose();
+    for (final c in columnCtrls) {
+      c.dispose();
+    }
+    for (final row in rowCtrls) {
+      for (final c in row) {
+        c.dispose();
+      }
+    }
+  }
+}
+
+class _QScopeSectionEditor {
+  _QScopeSectionEditor({
+    String heading = '',
+    String pointsText = '',
+  })  : headingCtrl = TextEditingController(text: heading),
+        pointsCtrl = TextEditingController(text: pointsText);
+
+  factory _QScopeSectionEditor.fromModel(QuotationScopeSection m) {
+    return _QScopeSectionEditor(
+      heading: m.heading,
+      pointsText: m.points.join('\n'),
+    );
+  }
+
+  final TextEditingController headingCtrl;
+  final TextEditingController pointsCtrl;
+
+  QuotationScopeSection toModel() {
+    final pts = pointsCtrl.text
+        .split('\n')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    return QuotationScopeSection(
+      heading: headingCtrl.text.trim(),
+      points: pts,
+    );
+  }
+
+  void dispose() {
+    headingCtrl.dispose();
+    pointsCtrl.dispose();
   }
 }

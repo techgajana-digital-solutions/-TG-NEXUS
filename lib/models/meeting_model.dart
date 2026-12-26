@@ -31,7 +31,10 @@ class MeetingRecord {
     required this.status,
     required this.ownerId,
     required this.ownerName,
+    this.ownerRole = '',
     this.relatedLeadName,
+    this.projectId,
+    this.projectName,
     this.createdAt,
     this.updatedAt,
   });
@@ -46,7 +49,10 @@ class MeetingRecord {
   final MeetingStatus status;
   final String ownerId;
   final String ownerName;
+  final String ownerRole;
   final String? relatedLeadName;
+  final String? projectId;
+  final String? projectName;
   final DateTime? createdAt;
   final DateTime? updatedAt;
 
@@ -65,7 +71,10 @@ class MeetingRecord {
       status: MeetingStatus.fromKey(d['status'] as String?),
       ownerId: (d['ownerId'] as String?) ?? '',
       ownerName: (d['ownerName'] as String?) ?? '',
+      ownerRole: (d['ownerRole'] as String?) ?? '',
       relatedLeadName: d['relatedLeadName'] as String?,
+      projectId: d['projectId'] as String?,
+      projectName: d['projectName'] as String?,
       createdAt: (d['createdAt'] as Timestamp?)?.toDate(),
       updatedAt: (d['updatedAt'] as Timestamp?)?.toDate(),
     );

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:tg_nexus/core/theme/app_theme.dart';
 import 'package:tg_nexus/models/app_user.dart';
+import 'package:tg_nexus/widgets/notifications_panel.dart';
 import 'package:tg_nexus/widgets/tg_logo.dart';
 
 class RoleNavItem {
@@ -89,11 +90,27 @@ class _RoleShellState extends State<RoleShell> {
                           ),
                         ),
                       for (final item in widget.navItems)
-                        _RoleSidebarItem(
-                          item: item,
-                          selected: item.key == widget.currentKey,
-                          compact: compact,
-                          onTap: () => widget.onSelectKey(item.key),
+                        SafeNotificationsBuilder(
+                          builder: (ctx, summary) {
+                            final rawCount =
+                                summary.badgeCounts[item.key] ?? 0;
+                            final count =
+                                item.key == widget.currentKey ? 0 : rawCount;
+                            return _RoleSidebarItem(
+                              item: item,
+                              selected: item.key == widget.currentKey,
+                              compact: compact,
+                              unreadCount: count,
+                              onTap: () {
+                                markSectionSeenSafely(
+                                  ctx,
+                                  widget.currentUser.uid,
+                                  item.key,
+                                );
+                                widget.onSelectKey(item.key);
+                              },
+                            );
+                          },
                         ),
                     ],
                   ),
@@ -209,6 +226,15 @@ class _RoleShellState extends State<RoleShell> {
               ],
             ),
           ),
+          NotificationBellButton(
+            currentUser: widget.currentUser,
+            onNavigateSection: (key) {
+              if (widget.navItems.any((i) => i.key == key)) {
+                widget.onSelectKey(key);
+              }
+            },
+          ),
+          const SizedBox(width: 10),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(
@@ -323,12 +349,14 @@ class _RoleSidebarItem extends StatelessWidget {
     required this.item,
     required this.selected,
     required this.compact,
+    this.unreadCount = 0,
     required this.onTap,
   });
 
   final RoleNavItem item;
   final bool selected;
   final bool compact;
+  final int unreadCount;
   final VoidCallback onTap;
 
   @override
@@ -369,6 +397,17 @@ class _RoleSidebarItem extends StatelessWidget {
                           fontSize: 13.5,
                         ),
                         overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    SidebarUnreadBadge(count: unreadCount),
+                  ] else if (unreadCount > 0) ...[
+                    Container(
+                      width: 7,
+                      height: 7,
+                      margin: const EdgeInsets.only(left: 2),
+                      decoration: const BoxDecoration(
+                        color: AppTheme.danger,
+                        shape: BoxShape.circle,
                       ),
                     ),
                   ],

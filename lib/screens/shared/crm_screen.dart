@@ -727,7 +727,7 @@ class _CrmScreenState extends ConsumerState<CrmScreen> {
       return const EmptyState(
         icon: Icons.view_kanban_rounded,
         title: 'Initializing pipeline stages...',
-        message: 'Default ADN CRM stages are being created in Firestore.',
+        message: 'Default TG NEXUS CRM stages are being created in Firestore.',
       );
     }
 
