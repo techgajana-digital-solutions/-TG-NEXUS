@@ -17,10 +17,12 @@ class ProjectsScreen extends ConsumerStatefulWidget {
     super.key,
     required this.currentUser,
     this.onExploreDeveloper,
+    this.isMedia = false,
   });
 
   final AppUser currentUser;
   final ValueChanged<String>? onExploreDeveloper;
+  final bool isMedia;
 
   @override
   ConsumerState<ProjectsScreen> createState() => _ProjectsScreenState();
@@ -43,13 +45,16 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
     markSectionSeenSafely(
       context,
       widget.currentUser.uid,
-      'bdm_project_${project.id}',
+      widget.isMedia
+          ? 'bdm_media_project_${project.id}'
+          : 'bdm_project_${project.id}',
     );
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => _BdmProjectDetailsPage(
           projectId: project.id,
           isAdmin: widget.currentUser.isAdmin,
+          isMedia: widget.isMedia,
           onExploreDeveloper: widget.onExploreDeveloper,
         ),
       ),
@@ -66,7 +71,8 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
     final completedCount =
         pMods.where((m) => m.status == ProjectModuleStatus.approved).length;
     final pendingCount = pMods.length - completedCount;
-    final seenAt = readTimes['bdm_project_${p.id}'];
+    final seenAt = readTimes[
+        widget.isMedia ? 'bdm_media_project_${p.id}' : 'bdm_project_${p.id}'];
     final unreadUpdates = !readTimesLoaded
         ? 0
         : pMods.where((m) {
@@ -144,8 +150,12 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final projectsAsync = ref.watch(projectsStreamProvider);
-    final modules = ref.watch(projectModulesStreamProvider).value ??
+    final projectsAsync = ref.watch(
+      widget.isMedia ? mediaProjectsStreamProvider : projectsStreamProvider,
+    );
+    final modules = (widget.isMedia
+            ? ref.watch(mediaModulesStreamProvider).value
+            : ref.watch(projectModulesStreamProvider).value) ??
         const <ProjectModuleRecord>[];
     final readTimesAsync = ref.watch(sectionReadTimesProvider);
     final readTimesLoaded =
@@ -219,9 +229,13 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
                     }),
                   ),
                 ),
-                const Chip(
-                  avatar: Icon(Icons.visibility_outlined, size: 16),
-                  label: Text('Read-only (Managed by Project Manager)'),
+                Chip(
+                  avatar: const Icon(Icons.visibility_outlined, size: 16),
+                  label: Text(
+                    widget.isMedia
+                        ? 'Read-only (Managed by Media Manager)'
+                        : 'Read-only (Managed by Project Manager)',
+                  ),
                 ),
               ],
             ),
@@ -325,11 +339,13 @@ class _BdmProjectDetailsPage extends ConsumerWidget {
   const _BdmProjectDetailsPage({
     required this.projectId,
     required this.isAdmin,
+    this.isMedia = false,
     this.onExploreDeveloper,
   });
 
   final String projectId;
   final bool isAdmin;
+  final bool isMedia;
   final ValueChanged<String>? onExploreDeveloper;
 
   Future<void> _showDeveloperQuickView(
@@ -417,13 +433,17 @@ class _BdmProjectDetailsPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final projects =
-        ref.watch(projectsStreamProvider).value ?? const <ProjectRecord>[];
+    final projects = (isMedia
+            ? ref.watch(mediaProjectsStreamProvider).value
+            : ref.watch(projectsStreamProvider).value) ??
+        const <ProjectRecord>[];
     final project = projects.cast<ProjectRecord?>().firstWhere(
           (p) => p?.id == projectId,
           orElse: () => null,
         );
-    final modules = (ref.watch(projectModulesStreamProvider).value ??
+    final modules = ((isMedia
+                ? ref.watch(mediaModulesStreamProvider).value
+                : ref.watch(projectModulesStreamProvider).value) ??
             const <ProjectModuleRecord>[])
         .where((m) => m.projectId == projectId)
         .toList();

@@ -134,8 +134,12 @@ class UserService {
         name: trimmedName,
         email: normalizedEmail,
         phone: phone.trim(),
-        managerId: role == UserRole.developer ? managerId.trim() : '',
-        managerName: role == UserRole.developer ? managerName.trim() : '',
+        managerId: (role == UserRole.developer || role == UserRole.mediaTeamMember)
+            ? managerId.trim()
+            : '',
+        managerName: (role == UserRole.developer || role == UserRole.mediaTeamMember)
+            ? managerName.trim()
+            : '',
         role: role,
         status: UserStatus.active,
         passwordSetupStatus: 'pending',
@@ -223,8 +227,14 @@ class UserService {
       batch.update(_usersRef.doc(uid), {
         'name': trimmedName,
         'phone': phone.trim(),
-        'managerId': role == UserRole.developer ? managerId.trim() : '',
-        'managerName': role == UserRole.developer ? managerName.trim() : '',
+        'managerId':
+            (role == UserRole.developer || role == UserRole.mediaTeamMember)
+                ? managerId.trim()
+                : '',
+        'managerName':
+            (role == UserRole.developer || role == UserRole.mediaTeamMember)
+                ? managerName.trim()
+                : '',
         'role': role.key,
         'updatedAt': FieldValue.serverTimestamp(),
         'updatedBy': updatedByUid,
@@ -253,8 +263,12 @@ class UserService {
       oldUid: uid,
       name: trimmedName,
       phone: phone.trim(),
-      managerId: role == UserRole.developer ? managerId.trim() : '',
-      managerName: role == UserRole.developer ? managerName.trim() : '',
+      managerId: (role == UserRole.developer || role == UserRole.mediaTeamMember)
+          ? managerId.trim()
+          : '',
+      managerName: (role == UserRole.developer || role == UserRole.mediaTeamMember)
+          ? managerName.trim()
+          : '',
       normalizedEmail: normalizedEmail,
       role: role,
       existingData: existingData,
@@ -310,8 +324,14 @@ class UserService {
         'phone': phone.isNotEmpty
             ? phone
             : ((existingData['phone'] as String?) ?? ''),
-        'managerId': role == UserRole.developer ? managerId : '',
-        'managerName': role == UserRole.developer ? managerName : '',
+        'managerId':
+            (role == UserRole.developer || role == UserRole.mediaTeamMember)
+                ? managerId
+                : '',
+        'managerName':
+            (role == UserRole.developer || role == UserRole.mediaTeamMember)
+                ? managerName
+                : '',
         'role': role.key,
         'status': (existingData['status'] as String?) ?? UserStatus.active.key,
         'passwordSetupStatus': 'pending',

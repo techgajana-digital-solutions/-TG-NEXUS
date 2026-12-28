@@ -785,6 +785,7 @@ class BdmService {
     required AppUser actor,
     String? projectId,
     String? projectName,
+    String targetDepartment = 'tech',
   }) async {
     if (title.trim().isEmpty || clientName.trim().isEmpty) {
       throw const BdmServiceException(
@@ -802,6 +803,7 @@ class BdmService {
       'scope': scope.trim(),
       'projectId': projectId,
       'projectName': projectName,
+      'targetDepartment': targetDepartment,
       'updatedAt': FieldValue.serverTimestamp(),
     };
 

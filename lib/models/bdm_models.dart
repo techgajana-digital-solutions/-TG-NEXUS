@@ -673,6 +673,7 @@ class RequirementRecord {
     required this.createdByName,
     this.projectId,
     this.projectName,
+    this.targetDepartment = 'tech',
     this.srsSummary,
     this.srsContent,
     this.srsDraftSummary,
@@ -697,6 +698,7 @@ class RequirementRecord {
   final String createdByName;
   final String? projectId;
   final String? projectName;
+  final String targetDepartment;
   final String? srsSummary;
   final String? srsContent;
   final String? srsDraftSummary;
@@ -734,6 +736,7 @@ class RequirementRecord {
       createdByName: (d['createdByName'] as String?) ?? '',
       projectId: d['projectId'] as String?,
       projectName: d['projectName'] as String?,
+      targetDepartment: (d['targetDepartment'] as String?) ?? 'tech',
       srsSummary: d['srsSummary'] as String?,
       srsContent: d['srsContent'] as String?,
       srsDraftSummary: d['srsDraftSummary'] as String?,

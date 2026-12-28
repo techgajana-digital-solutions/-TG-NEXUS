@@ -150,7 +150,9 @@ class _PmRequirementsScreenState extends ConsumerState<PmRequirementsScreen> {
                   message: '$err',
                 ),
                 data: (reqs) {
-                  final filtered = reqs.where((r) {
+                  final filtered = reqs
+                      .where((r) => r.targetDepartment != 'media')
+                      .where((r) {
                     final q = _search.trim().toLowerCase();
                     return q.isEmpty ||
                         r.title.toLowerCase().contains(q) ||

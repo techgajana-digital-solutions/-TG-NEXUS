@@ -251,7 +251,7 @@ void main() {
       expect(find.text('To Do List'), findsOneWidget);
     });
 
-    testWidgets('BdmShell displays exact 9 sidebar items', (tester) async {
+    testWidgets('BdmShell displays exact 11 sidebar items', (tester) async {
       tester.view.physicalSize = const Size(1280, 800);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -278,8 +278,10 @@ void main() {
       expect(find.text('CRM'), findsOneWidget);
       expect(find.text('Invoice'), findsOneWidget);
       expect(find.text('Quotation'), findsOneWidget);
-      expect(find.text('Project List'), findsOneWidget);
-      expect(find.text('Requirement'), findsOneWidget);
+      expect(find.text('PM Project List'), findsOneWidget);
+      expect(find.text('Media Project List'), findsOneWidget);
+      expect(find.text('PM Requirement'), findsOneWidget);
+      expect(find.text('Media Requirement'), findsOneWidget);
       expect(find.text('Meeting'), findsOneWidget);
       expect(find.text('To Do List'), findsOneWidget);
       expect(find.text('Contact'), findsOneWidget);

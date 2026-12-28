@@ -35,9 +35,11 @@ final appNotificationsProvider = Provider<AppNotificationsSummary>((ref) {
   final quotations = ref.watch(quotationsStreamProvider).value ?? const [];
   final invoices = ref.watch(invoicesStreamProvider).value ?? const [];
   final projects = ref.watch(projectsStreamProvider).value ?? const [];
+  final mediaProjects = ref.watch(mediaProjectsStreamProvider).value ?? const [];
   final leads = ref.watch(crmLeadsStreamProvider).value ?? const [];
   final requirements = ref.watch(requirementsStreamProvider).value ?? const [];
   final modules = ref.watch(projectModulesStreamProvider).value ?? const [];
+  final mediaModules = ref.watch(mediaModulesStreamProvider).value ?? const [];
 
   bool isUnread(String key, DateTime? eventTime) {
     if (eventTime == null) return false;
@@ -61,7 +63,9 @@ final appNotificationsProvider = Provider<AppNotificationsSummary>((ref) {
       profile.role == UserRole.bdm ||
       profile.role == UserRole.salesPerson ||
       profile.role == UserRole.projectManager ||
-      profile.role == UserRole.developer) {
+      profile.role == UserRole.developer ||
+      profile.role == UserRole.mediaManager ||
+      profile.role == UserRole.mediaTeamMember) {
     final meetingKey =
         profile.role == UserRole.admin ? 'meetings' : 'meeting';
     for (final m in meetings) {
@@ -154,23 +158,82 @@ final appNotificationsProvider = Provider<AppNotificationsSummary>((ref) {
       );
     }
     for (final p in projects) {
-      if (p.createdBy == profile.uid) continue;
-      final eventAt = p.activityHistory.isNotEmpty
-          ? p.activityHistory.last.timestamp
-          : p.createdAt;
-      if (eventAt == null) continue;
-      addItem(
-        AppNotificationItem(
-          id: 'proj_admin_${p.id}',
-          sectionKey: 'projects',
-          title: 'Project (${p.status.label}): ${p.name}',
-          subtitle: 'Client: ${p.clientName} • By ${p.createdByName}',
-          timestamp: eventAt,
-          isUnread: isUnread('projects', eventAt),
-          icon: Icons.folder_copy_rounded,
-          color: p.status.color,
-        ),
-      );
+      final pMods = modules.where((m) => m.projectId == p.id).toList();
+      if (pMods.isNotEmpty) {
+        for (final m in pMods) {
+          final eventAt = m.updatedAt ?? m.approvedAt ?? m.createdAt;
+          if (eventAt == null) continue;
+          addItem(
+            AppNotificationItem(
+              id: 'mod_admin_${m.id}',
+              sectionKey: 'projects',
+              title: '${p.name}: ${m.title} (${m.status.label})',
+              subtitle:
+                  'Client: ${p.clientName}${m.assignedDeveloperName.isNotEmpty ? ' • ${m.assignedDeveloperName}' : ''}',
+              timestamp: eventAt,
+              isUnread: isUnread('projects', eventAt),
+              icon: Icons.folder_copy_rounded,
+              color: m.status.color,
+            ),
+          );
+        }
+      } else if (p.createdBy != profile.uid) {
+        final eventAt = p.activityHistory.isNotEmpty
+            ? p.activityHistory.last.timestamp
+            : p.createdAt;
+        if (eventAt == null) continue;
+        addItem(
+          AppNotificationItem(
+            id: 'proj_admin_${p.id}',
+            sectionKey: 'projects',
+            title: 'Project (${p.status.label}): ${p.name}',
+            subtitle: 'Client: ${p.clientName} • By ${p.createdByName}',
+            timestamp: eventAt,
+            isUnread: isUnread('projects', eventAt),
+            icon: Icons.folder_copy_rounded,
+            color: p.status.color,
+          ),
+        );
+      }
+    }
+    for (final p in mediaProjects) {
+      final pMods = mediaModules.where((m) => m.projectId == p.id).toList();
+      if (pMods.isNotEmpty) {
+        for (final m in pMods) {
+          final eventAt = m.updatedAt ?? m.approvedAt ?? m.createdAt;
+          if (eventAt == null) continue;
+          addItem(
+            AppNotificationItem(
+              id: 'mmod_admin_${m.id}',
+              sectionKey: 'projects',
+              title: '${p.name}: ${m.title} (${m.status.label})',
+              subtitle:
+                  'Client: ${p.clientName}${m.assignedDeveloperName.isNotEmpty ? ' • ${m.assignedDeveloperName}' : ''}',
+              timestamp: eventAt,
+              isUnread: isUnread('projects', eventAt),
+              icon: Icons.perm_media_rounded,
+              color: m.status.color,
+            ),
+          );
+        }
+      } else if (p.createdBy != profile.uid) {
+        final eventAt = p.activityHistory.isNotEmpty
+            ? p.activityHistory.last.timestamp
+            : p.createdAt;
+        if (eventAt == null) continue;
+        addItem(
+          AppNotificationItem(
+            id: 'mproj_admin_${p.id}',
+            sectionKey: 'projects',
+            title: 'Media Project (${p.status.label}): ${p.name}',
+            subtitle: 'Client: ${p.clientName} • By ${p.createdByName}',
+            timestamp: eventAt,
+            isUnread: isUnread('projects', eventAt),
+            icon: Icons.perm_media_rounded,
+            color: p.status.color,
+          ),
+        );
+      }
     }
   }
 
@@ -257,26 +320,86 @@ final appNotificationsProvider = Provider<AppNotificationsSummary>((ref) {
   // 4. Requirements & Projects
   if (profile.role == UserRole.bdm) {
     for (final p in projects) {
-      if (p.createdBy == profile.uid) continue;
-      final eventAt = p.activityHistory.isNotEmpty
-          ? p.activityHistory.last.timestamp
-          : p.createdAt;
-      if (eventAt == null) continue;
-      addItem(
-        AppNotificationItem(
-          id: 'proj_bdm_${p.id}',
-          sectionKey: 'projects',
-          title: 'Project (${p.status.label}): ${p.name}',
-          subtitle: 'Client: ${p.clientName} • By ${p.createdByName}',
-          timestamp: eventAt,
-          isUnread: isUnread('projects', eventAt),
-          icon: Icons.folder_copy_rounded,
-          color: p.status.color,
-        ),
-      );
+      final pMods = modules.where((m) => m.projectId == p.id).toList();
+      if (pMods.isNotEmpty) {
+        for (final m in pMods) {
+          final eventAt = m.updatedAt ?? m.approvedAt ?? m.createdAt;
+          if (eventAt == null) continue;
+          addItem(
+            AppNotificationItem(
+              id: 'mod_bdm_${m.id}',
+              sectionKey: 'projects',
+              title: '${p.name}: ${m.title} (${m.status.label})',
+              subtitle:
+                  'Client: ${p.clientName}${m.assignedDeveloperName.isNotEmpty ? ' • ${m.assignedDeveloperName}' : ''}',
+              timestamp: eventAt,
+              isUnread: isUnread('projects', eventAt),
+              icon: Icons.folder_copy_rounded,
+              color: m.status.color,
+            ),
+          );
+        }
+      } else if (p.createdBy != profile.uid) {
+        final eventAt = p.activityHistory.isNotEmpty
+            ? p.activityHistory.last.timestamp
+            : p.createdAt;
+        if (eventAt == null) continue;
+        addItem(
+          AppNotificationItem(
+            id: 'proj_bdm_${p.id}',
+            sectionKey: 'projects',
+            title: 'Project (${p.status.label}): ${p.name}',
+            subtitle: 'Client: ${p.clientName} • By ${p.createdByName}',
+            timestamp: eventAt,
+            isUnread: isUnread('projects', eventAt),
+            icon: Icons.folder_copy_rounded,
+            color: p.status.color,
+          ),
+        );
+      }
+    }
+    for (final p in mediaProjects) {
+      final pMods = mediaModules.where((m) => m.projectId == p.id).toList();
+      if (pMods.isNotEmpty) {
+        for (final m in pMods) {
+          final eventAt = m.updatedAt ?? m.approvedAt ?? m.createdAt;
+          if (eventAt == null) continue;
+          addItem(
+            AppNotificationItem(
+              id: 'mmod_bdm_${m.id}',
+              sectionKey: 'media_projects',
+              title: '${p.name}: ${m.title} (${m.status.label})',
+              subtitle:
+                  'Client: ${p.clientName}${m.assignedDeveloperName.isNotEmpty ? ' • ${m.assignedDeveloperName}' : ''}',
+              timestamp: eventAt,
+              isUnread: isUnread('media_projects', eventAt),
+              icon: Icons.perm_media_rounded,
+              color: m.status.color,
+            ),
+          );
+        }
+      } else if (p.createdBy != profile.uid) {
+        final eventAt = p.activityHistory.isNotEmpty
+            ? p.activityHistory.last.timestamp
+            : p.createdAt;
+        if (eventAt == null) continue;
+        addItem(
+          AppNotificationItem(
+            id: 'mproj_bdm_${p.id}',
+            sectionKey: 'media_projects',
+            title: 'Media Project (${p.status.label}): ${p.name}',
+            subtitle: 'Client: ${p.clientName} • By ${p.createdByName}',
+            timestamp: eventAt,
+            isUnread: isUnread('media_projects', eventAt),
+            icon: Icons.perm_media_rounded,
+            color: p.status.color,
+          ),
+        );
+      }
     }
   } else if (profile.role == UserRole.projectManager) {
     for (final r in requirements) {
+      if (r.targetDepartment == 'media') continue;
       final eventAt = r.updatedAt ?? r.createdAt;
       if (eventAt == null) continue;
       final isUpdated = r.updatedAt != null &&
@@ -359,6 +482,105 @@ final appNotificationsProvider = Provider<AppNotificationsSummary>((ref) {
         addItem(
           AppNotificationItem(
             id: 'mod_dev_app_${m.id}',
+            sectionKey: 'my_projects',
+            title: m.developerRating != null
+                ? 'Module Approved (★ ${m.developerRating}/5): ${m.title}'
+                : 'Module Approved: ${m.title}',
+            subtitle: 'Project: ${m.projectName}',
+            timestamp: m.approvedAt ?? eventAt,
+            isUnread: isUnread('my_projects', m.approvedAt ?? eventAt),
+            icon: Icons.verified_rounded,
+            color: const Color(0xFF059669),
+          ),
+        );
+      }
+    }
+  } else if (profile.role == UserRole.mediaManager) {
+    for (final r in requirements) {
+      if (r.targetDepartment != 'media') continue;
+      final eventAt = r.updatedAt ?? r.createdAt;
+      if (eventAt == null) continue;
+      final isUpdated = r.updatedAt != null &&
+          r.createdAt != null &&
+          r.updatedAt!.difference(r.createdAt!).inSeconds > 5;
+      addItem(
+        AppNotificationItem(
+          id: 'req_mm_${r.id}',
+          sectionKey: 'requirements',
+          title: isUpdated
+              ? 'Requirement Updated: ${r.title}'
+              : 'New Media Requirement: ${r.title}',
+          subtitle: 'Client: ${r.clientName} • From ${r.createdByName}',
+          timestamp: eventAt,
+          isUnread: isUnread('requirements', eventAt),
+          icon: Icons.description_rounded,
+          color: const Color(0xFF2563EB),
+        ),
+      );
+    }
+    for (final m in mediaModules) {
+      if (m.status != ProjectModuleStatus.submitted &&
+          m.status != ProjectModuleStatus.inProgress) {
+        continue;
+      }
+      final eventAt = m.updatedAt ?? m.submittedAt ?? m.createdAt;
+      if (eventAt == null) continue;
+      final isSubmitted = m.status == ProjectModuleStatus.submitted;
+      final memberNote = m.submissionNotes.trim();
+      addItem(
+        AppNotificationItem(
+          id: 'mod_mm_${m.id}_${m.status.key}_${m.progressPercent}',
+          sectionKey: 'projects',
+          title: isSubmitted
+              ? 'Module Submitted: ${m.title}'
+              : 'Module Progress (${m.progressPercent}%): ${m.title}',
+          subtitle:
+              '${m.projectName} • By ${m.assignedDeveloperName}${!isSubmitted && memberNote.isNotEmpty ? ' • $memberNote' : ''}',
+          timestamp: eventAt,
+          isUnread: isUnread('projects', eventAt),
+          icon: isSubmitted ? Icons.task_alt_rounded : Icons.perm_media_rounded,
+          color: isSubmitted
+              ? const Color(0xFFD97706)
+              : const Color(0xFFDB2777),
+        ),
+      );
+    }
+  } else if (profile.role == UserRole.mediaTeamMember) {
+    for (final m in mediaModules) {
+      if (m.assignedDeveloperId != profile.uid) continue;
+      final eventAt = m.updatedAt ?? m.createdAt;
+      if (eventAt == null) continue;
+      if (m.status == ProjectModuleStatus.assigned) {
+        addItem(
+          AppNotificationItem(
+            id: 'mod_mm_assign_${m.id}',
+            sectionKey: 'my_projects',
+            title: 'Module Assigned: ${m.title}',
+            subtitle: 'Project: ${m.projectName}',
+            timestamp: eventAt,
+            isUnread: isUnread('my_projects', eventAt),
+            icon: Icons.perm_media_rounded,
+            color: const Color(0xFFDB2777),
+          ),
+        );
+      } else if (m.status == ProjectModuleStatus.correctionNeeded) {
+        addItem(
+          AppNotificationItem(
+            id: 'mod_mm_corr_${m.id}',
+            sectionKey: 'my_projects',
+            title: 'Corrections Requested: ${m.title}',
+            subtitle: '${m.projectName} • ${m.correctionNotes}',
+            timestamp: m.correctionRequestedAt ?? eventAt,
+            isUnread:
+                isUnread('my_projects', m.correctionRequestedAt ?? eventAt),
+            icon: Icons.rate_review_rounded,
+            color: const Color(0xFFDC2626),
+          ),
+        );
+      } else if (m.status == ProjectModuleStatus.approved) {
+        addItem(
+          AppNotificationItem(
+            id: 'mod_mm_app_${m.id}',
             sectionKey: 'my_projects',
             title: m.developerRating != null
                 ? 'Module Approved (★ ${m.developerRating}/5): ${m.title}'

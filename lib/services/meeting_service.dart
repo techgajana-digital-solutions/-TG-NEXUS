@@ -53,6 +53,25 @@ class MeetingService {
             ),
           )
           .snapshots();
+    } else if (user.role == UserRole.mediaManager) {
+      stream = _ref
+          .where(
+            Filter.or(
+              Filter('ownerId', isEqualTo: user.uid),
+              Filter('ownerRole', isEqualTo: UserRole.mediaManager.key),
+              Filter('ownerRole', isEqualTo: UserRole.mediaTeamMember.key),
+            ),
+          )
+          .snapshots();
+    } else if (user.role == UserRole.mediaTeamMember) {
+      stream = _ref
+          .where(
+            Filter.or(
+              Filter('ownerId', isEqualTo: user.uid),
+              Filter('ownerRole', isEqualTo: UserRole.mediaManager.key),
+            ),
+          )
+          .snapshots();
     } else {
       stream = _ref.where('ownerId', isEqualTo: user.uid).snapshots();
     }

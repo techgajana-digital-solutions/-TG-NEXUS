@@ -13,9 +13,14 @@ import 'package:tg_nexus/widgets/status_badge.dart';
 import 'package:tg_nexus/widgets/table_pagination_bar.dart';
 
 class RequirementsScreen extends ConsumerStatefulWidget {
-  const RequirementsScreen({super.key, required this.currentUser});
+  const RequirementsScreen({
+    super.key,
+    required this.currentUser,
+    this.isMedia = false,
+  });
 
   final AppUser currentUser;
+  final bool isMedia;
 
   @override
   ConsumerState<RequirementsScreen> createState() => _RequirementsScreenState();
@@ -57,10 +62,13 @@ class _RequirementsScreenState extends ConsumerState<RequirementsScreen> {
         currentUser: widget.currentUser,
         existing: existing,
         projects: projects,
+        isMedia: widget.isMedia,
         onSaved: (isEdit) => _toast(
           isEdit
               ? 'Requirement updated in Firestore.'
-              : 'Requirement submitted to Project Manager.',
+              : (widget.isMedia
+                  ? 'Requirement submitted to Media Manager.'
+                  : 'Requirement submitted to Project Manager.'),
         ),
       ),
     );
@@ -135,8 +143,10 @@ class _RequirementsScreenState extends ConsumerState<RequirementsScreen> {
   @override
   Widget build(BuildContext context) {
     final reqsAsync = ref.watch(requirementsStreamProvider);
-    final projects =
-        ref.watch(projectsStreamProvider).value ?? const <ProjectRecord>[];
+    final projects = (widget.isMedia
+            ? ref.watch(mediaProjectsStreamProvider).value
+            : ref.watch(projectsStreamProvider).value) ??
+        const <ProjectRecord>[];
 
     return Padding(
       padding: const EdgeInsets.all(AppTheme.pagePadding),
@@ -204,7 +214,10 @@ class _RequirementsScreenState extends ConsumerState<RequirementsScreen> {
                   message: '$err',
                 ),
                 data: (reqs) {
-                  final filtered = reqs.where((r) {
+                  final deptFiltered = reqs.where((r) => widget.isMedia
+                      ? r.targetDepartment == 'media'
+                      : r.targetDepartment != 'media');
+                  final filtered = deptFiltered.where((r) {
                     final q = _search.trim().toLowerCase();
                     return q.isEmpty ||
                         r.title.toLowerCase().contains(q) ||
@@ -215,9 +228,12 @@ class _RequirementsScreenState extends ConsumerState<RequirementsScreen> {
                   if (filtered.isEmpty) {
                     return EmptyState(
                       icon: Icons.description_rounded,
-                      title: 'No requirements submitted yet',
-                      message:
-                          'Submit a client requirement to share it with the Project Manager.',
+                      title: widget.isMedia
+                          ? 'No media requirements submitted yet'
+                          : 'No requirements submitted yet',
+                      message: widget.isMedia
+                          ? 'Submit a client requirement to share it with the Media Manager.'
+                          : 'Submit a client requirement to share it with the Project Manager.',
                       action: ElevatedButton.icon(
                         onPressed: () => _openForm(projects: projects),
                         icon: const Icon(Icons.add_rounded, size: 18),
@@ -342,12 +358,14 @@ class _RequirementFormDialog extends ConsumerStatefulWidget {
     required this.currentUser,
     this.existing,
     required this.projects,
+    this.isMedia = false,
     required this.onSaved,
   });
 
   final AppUser currentUser;
   final RequirementRecord? existing;
   final List<ProjectRecord> projects;
+  final bool isMedia;
   final ValueChanged<bool> onSaved;
 
   @override
@@ -434,6 +452,7 @@ class _RequirementFormDialogState
             actor: widget.currentUser,
             projectId: _projectId,
             projectName: _projectName,
+            targetDepartment: widget.isMedia ? 'media' : 'tech',
           );
       if (mounted) {
         Navigator.of(context).pop();
@@ -452,7 +471,11 @@ class _RequirementFormDialogState
   Widget build(BuildContext context) {
     return AlertDialog(
       title: Text(
-        _isEdit ? 'Edit Requirement' : 'Submit Requirement to PM',
+        _isEdit
+            ? 'Edit Requirement'
+            : (widget.isMedia
+                ? 'Submit Requirement to Media Manager'
+                : 'Submit Requirement to PM'),
       ),
       content: SizedBox(
         width: 520,
@@ -620,7 +643,13 @@ class _RequirementFormDialogState
         ),
         ElevatedButton(
           onPressed: _submitting ? null : _submit,
-          child: Text(_submitting ? 'Submitting...' : 'Submit to PM'),
+          child: Text(
+            _submitting
+                ? 'Submitting...'
+                : (widget.isMedia
+                    ? 'Submit to Media Manager'
+                    : 'Submit to PM'),
+          ),
         ),
       ],
     );

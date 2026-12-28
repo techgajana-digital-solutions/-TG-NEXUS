@@ -435,9 +435,13 @@ class _MeetingFormDialogState extends ConsumerState<_MeetingFormDialog> {
   String? _error;
 
   bool get _isEdit => widget.existing != null;
+  bool get _isMediaRole =>
+      widget.currentUser.role == UserRole.mediaManager ||
+      widget.currentUser.role == UserRole.mediaTeamMember;
   bool get _isTechRole =>
       widget.currentUser.role == UserRole.projectManager ||
-      widget.currentUser.role == UserRole.developer;
+      widget.currentUser.role == UserRole.developer ||
+      _isMediaRole;
 
   @override
   void initState() {
@@ -634,8 +638,10 @@ class _MeetingFormDialogState extends ConsumerState<_MeetingFormDialog> {
                   const SizedBox(height: 12),
                   Consumer(
                     builder: (context, ref, _) {
-                      final projects =
-                          ref.watch(projectsStreamProvider).value ?? const [];
+                      final projects = (_isMediaRole
+                              ? ref.watch(mediaProjectsStreamProvider).value
+                              : ref.watch(projectsStreamProvider).value) ??
+                          const [];
                       return DropdownButtonFormField<String?>(
                         isExpanded: true,
                         initialValue: projects.any((p) => p.id == _projectId)

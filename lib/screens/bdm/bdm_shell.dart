@@ -55,15 +55,27 @@ class _BdmShellState extends State<BdmShell> {
     ),
     RoleNavItem(
       key: 'projects',
-      label: 'Project List',
-      subtitle: 'Track client projects and linked requirements',
+      label: 'PM Project List',
+      subtitle: 'Track Project Manager projects and module progress',
       icon: Icons.folder_copy_rounded,
     ),
     RoleNavItem(
+      key: 'media_projects',
+      label: 'Media Project List',
+      subtitle: 'Track Media Manager projects, deliverables, and module progress',
+      icon: Icons.perm_media_rounded,
+    ),
+    RoleNavItem(
       key: 'requirements',
-      label: 'Requirement',
-      subtitle: 'Submit requirements to PM and view returned SRS',
+      label: 'PM Requirement',
+      subtitle: 'Submit project requirements to Project Manager',
       icon: Icons.description_rounded,
+    ),
+    RoleNavItem(
+      key: 'media_requirements',
+      label: 'Media Requirement',
+      subtitle: 'Submit media requirements to Media Manager',
+      icon: Icons.video_file_rounded,
     ),
     RoleNavItem(
       key: 'meeting',
@@ -100,7 +112,15 @@ class _BdmShellState extends State<BdmShell> {
         'invoice' => InvoicesScreen(currentUser: widget.currentUser),
         'quotation' => QuotationsScreen(currentUser: widget.currentUser),
         'projects' => ProjectsScreen(currentUser: widget.currentUser),
+        'media_projects' => ProjectsScreen(
+            currentUser: widget.currentUser,
+            isMedia: true,
+          ),
         'requirements' => RequirementsScreen(currentUser: widget.currentUser),
+        'media_requirements' => RequirementsScreen(
+            currentUser: widget.currentUser,
+            isMedia: true,
+          ),
         'meeting' => MeetingsScreen(currentUser: widget.currentUser),
         'todo' => TodosScreen(currentUser: widget.currentUser),
         'contact' => ContactsScreen(currentUser: widget.currentUser),

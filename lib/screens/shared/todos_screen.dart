@@ -457,9 +457,13 @@ class _TodoFormDialogState extends ConsumerState<_TodoFormDialog> {
   String? _error;
 
   bool get _isEdit => widget.existing != null;
+  bool get _isMediaRole =>
+      widget.currentUser.role == UserRole.mediaManager ||
+      widget.currentUser.role == UserRole.mediaTeamMember;
   bool get _isTechRole =>
       widget.currentUser.role == UserRole.projectManager ||
-      widget.currentUser.role == UserRole.developer;
+      widget.currentUser.role == UserRole.developer ||
+      _isMediaRole;
 
   @override
   void initState() {
@@ -621,11 +625,14 @@ class _TodoFormDialogState extends ConsumerState<_TodoFormDialog> {
                 const SizedBox(height: 12),
                 Consumer(
                   builder: (context, ref, _) {
-                    final projects =
-                        ref.watch(projectsStreamProvider).value ?? const [];
-                    final modules =
-                        ref.watch(projectModulesStreamProvider).value ??
-                            const [];
+                    final projects = (_isMediaRole
+                            ? ref.watch(mediaProjectsStreamProvider).value
+                            : ref.watch(projectsStreamProvider).value) ??
+                        const [];
+                    final modules = (_isMediaRole
+                            ? ref.watch(mediaModulesStreamProvider).value
+                            : ref.watch(projectModulesStreamProvider).value) ??
+                        const [];
                     return Column(
                       children: [
                         DropdownButtonFormField<String?>(
@@ -663,7 +670,9 @@ class _TodoFormDialogState extends ConsumerState<_TodoFormDialog> {
                             });
                           },
                         ),
-                        if (widget.currentUser.role == UserRole.developer &&
+                        if ((widget.currentUser.role == UserRole.developer ||
+                                widget.currentUser.role ==
+                                    UserRole.mediaTeamMember) &&
                             modules.isNotEmpty) ...[
                           const SizedBox(height: 12),
                           DropdownButtonFormField<String?>(

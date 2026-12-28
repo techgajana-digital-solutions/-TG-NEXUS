@@ -9,6 +9,8 @@ import 'package:tg_nexus/models/meeting_model.dart';
 import 'package:tg_nexus/models/todo_model.dart';
 import 'package:tg_nexus/providers/app_providers.dart';
 import 'package:tg_nexus/screens/developer/developer_shell.dart';
+import 'package:tg_nexus/screens/media_manager/media_manager_shell.dart';
+import 'package:tg_nexus/screens/media_member/media_member_shell.dart';
 import 'package:tg_nexus/screens/project_manager/pm_shell.dart';
 
 void main() {
@@ -88,6 +90,91 @@ void main() {
             theme: AppTheme.light,
             home: DeveloperShell(
               currentUser: devUser,
+              onSignOut: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Dashboard'), findsWidgets);
+      expect(find.text('My Projects'), findsOneWidget);
+      expect(find.text('My Profile'), findsOneWidget);
+      expect(find.text('Meeting'), findsOneWidget);
+      expect(find.text('To Do List'), findsOneWidget);
+    });
+
+    testWidgets('MediaManagerShell displays exact 6 sidebar items',
+        (tester) async {
+      const mmUser = AppUser(
+        uid: 'mm-1',
+        name: 'Media Manager',
+        email: 'mm@tgnexus.com',
+        role: UserRole.mediaManager,
+        status: UserStatus.active,
+        passwordSetupStatus: 'completed',
+      );
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            mediaProjectsStreamProvider
+                .overrideWith((ref) => Stream.value(const [])),
+            requirementsStreamProvider
+                .overrideWith((ref) => Stream.value(const [])),
+            mediaModulesStreamProvider
+                .overrideWith((ref) => Stream.value(const [])),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.light,
+            home: MediaManagerShell(
+              currentUser: mmUser,
+              onSignOut: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Dashboard'), findsWidgets);
+      expect(find.text('Project List'), findsOneWidget);
+      expect(find.text('Requirement'), findsOneWidget);
+      expect(find.text('Our Team'), findsOneWidget);
+      expect(find.text('Meeting'), findsOneWidget);
+      expect(find.text('To Do List'), findsOneWidget);
+    });
+
+    testWidgets('MediaMemberShell displays exact 5 sidebar items',
+        (tester) async {
+      const memberUser = AppUser(
+        uid: 'member-1',
+        name: 'Media Member',
+        email: 'member@tgnexus.com',
+        role: UserRole.mediaTeamMember,
+        status: UserStatus.active,
+        passwordSetupStatus: 'completed',
+      );
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            mediaProjectsStreamProvider
+                .overrideWith((ref) => Stream.value(const [])),
+            mediaModulesStreamProvider
+                .overrideWith((ref) => Stream.value(const [])),
+            meetingsStreamProvider.overrideWith((ref) => Stream.value(const [])),
+            todosStreamProvider.overrideWith((ref) => Stream.value(const [])),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.light,
+            home: MediaMemberShell(
+              currentUser: memberUser,
               onSignOut: () {},
             ),
           ),

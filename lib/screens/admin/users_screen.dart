@@ -662,18 +662,31 @@ class _CreateUserDialogState extends ConsumerState<_CreateUserDialog> {
 
     final pms =
         ref.read(projectManagersProvider).value ?? const <AppUser>[];
-    final selectedPm = (_selectedRole == UserRole.developer &&
-            _selectedManagerId != null)
-        ? pms.where((m) => m.uid == _selectedManagerId).cast<AppUser?>().firstOrNull
-        : null;
+    final mms =
+        ref.read(mediaManagersProvider).value ?? const <AppUser>[];
+    final AppUser? selectedManager;
+    if (_selectedRole == UserRole.developer && _selectedManagerId != null) {
+      selectedManager = pms
+          .where((m) => m.uid == _selectedManagerId)
+          .cast<AppUser?>()
+          .firstOrNull;
+    } else if (_selectedRole == UserRole.mediaTeamMember &&
+        _selectedManagerId != null) {
+      selectedManager = mms
+          .where((m) => m.uid == _selectedManagerId)
+          .cast<AppUser?>()
+          .firstOrNull;
+    } else {
+      selectedManager = null;
+    }
 
     try {
       final user = await ref.read(userServiceProvider).createUser(
             name: _nameController.text,
             email: _emailController.text,
             phone: _phoneController.text,
-            managerId: selectedPm?.uid ?? '',
-            managerName: selectedPm?.name ?? '',
+            managerId: selectedManager?.uid ?? '',
+            managerName: selectedManager?.name ?? '',
             role: _selectedRole,
             createdByUid: widget.currentAdminUid,
           );
@@ -765,36 +778,46 @@ class _CreateUserDialogState extends ConsumerState<_CreateUserDialog> {
                   if (role != null) {
                     setState(() {
                       _selectedRole = role;
-                      if (role != UserRole.developer) {
+                      if (role != UserRole.developer &&
+                          role != UserRole.mediaTeamMember) {
                         _selectedManagerId = null;
                       }
                     });
                   }
                 },
               ),
-              if (_selectedRole == UserRole.developer) ...[
+              if (_selectedRole == UserRole.developer ||
+                  _selectedRole == UserRole.mediaTeamMember) ...[
                 const SizedBox(height: 12),
                 Consumer(
                   builder: (context, ref, _) {
-                    final pms = ref.watch(projectManagersProvider).value ??
+                    final isDev = _selectedRole == UserRole.developer;
+                    final managers = (isDev
+                            ? ref.watch(projectManagersProvider).value
+                            : ref.watch(mediaManagersProvider).value) ??
                         const <AppUser>[];
                     return DropdownButtonFormField<String?>(
                       isExpanded: true,
-                      initialValue: pms.any((m) => m.uid == _selectedManagerId)
-                          ? _selectedManagerId
-                          : null,
-                      decoration: const InputDecoration(
-                        labelText: 'Assign Project Manager',
+                      initialValue:
+                          managers.any((m) => m.uid == _selectedManagerId)
+                              ? _selectedManagerId
+                              : null,
+                      decoration: InputDecoration(
+                        labelText: isDev
+                            ? 'Assign Project Manager'
+                            : 'Assign Media Manager',
                       ),
                       items: [
-                        const DropdownMenuItem<String?>(
+                        DropdownMenuItem<String?>(
                           value: null,
                           child: Text(
-                            'Select Project Manager',
+                            isDev
+                                ? 'Select Project Manager'
+                                : 'Select Media Manager',
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                        for (final pm in pms)
+                        for (final pm in managers)
                           DropdownMenuItem<String?>(
                             value: pm.uid,
                             child: Text(
@@ -890,10 +913,23 @@ class _EditUserDialogState extends ConsumerState<_EditUserDialog> {
 
     final pms =
         ref.read(projectManagersProvider).value ?? const <AppUser>[];
-    final selectedPm = (_selectedRole == UserRole.developer &&
-            _selectedManagerId != null)
-        ? pms.where((m) => m.uid == _selectedManagerId).cast<AppUser?>().firstOrNull
-        : null;
+    final mms =
+        ref.read(mediaManagersProvider).value ?? const <AppUser>[];
+    final AppUser? selectedManager;
+    if (_selectedRole == UserRole.developer && _selectedManagerId != null) {
+      selectedManager = pms
+          .where((m) => m.uid == _selectedManagerId)
+          .cast<AppUser?>()
+          .firstOrNull;
+    } else if (_selectedRole == UserRole.mediaTeamMember &&
+        _selectedManagerId != null) {
+      selectedManager = mms
+          .where((m) => m.uid == _selectedManagerId)
+          .cast<AppUser?>()
+          .firstOrNull;
+    } else {
+      selectedManager = null;
+    }
 
     try {
       await ref.read(userServiceProvider).updateUser(
@@ -901,8 +937,8 @@ class _EditUserDialogState extends ConsumerState<_EditUserDialog> {
             email: _emailController.text,
             name: _nameController.text,
             phone: _phoneController.text,
-            managerId: selectedPm?.uid ?? '',
-            managerName: selectedPm?.name ?? '',
+            managerId: selectedManager?.uid ?? '',
+            managerName: selectedManager?.name ?? '',
             role: _selectedRole,
             updatedByUid: widget.currentAdminUid,
           );
@@ -985,36 +1021,46 @@ class _EditUserDialogState extends ConsumerState<_EditUserDialog> {
                   if (role != null) {
                     setState(() {
                       _selectedRole = role;
-                      if (role != UserRole.developer) {
+                      if (role != UserRole.developer &&
+                          role != UserRole.mediaTeamMember) {
                         _selectedManagerId = null;
                       }
                     });
                   }
                 },
               ),
-              if (_selectedRole == UserRole.developer) ...[
+              if (_selectedRole == UserRole.developer ||
+                  _selectedRole == UserRole.mediaTeamMember) ...[
                 const SizedBox(height: 12),
                 Consumer(
                   builder: (context, ref, _) {
-                    final pms = ref.watch(projectManagersProvider).value ??
+                    final isDev = _selectedRole == UserRole.developer;
+                    final managers = (isDev
+                            ? ref.watch(projectManagersProvider).value
+                            : ref.watch(mediaManagersProvider).value) ??
                         const <AppUser>[];
                     return DropdownButtonFormField<String?>(
                       isExpanded: true,
-                      initialValue: pms.any((m) => m.uid == _selectedManagerId)
-                          ? _selectedManagerId
-                          : null,
-                      decoration: const InputDecoration(
-                        labelText: 'Assign Project Manager',
+                      initialValue:
+                          managers.any((m) => m.uid == _selectedManagerId)
+                              ? _selectedManagerId
+                              : null,
+                      decoration: InputDecoration(
+                        labelText: isDev
+                            ? 'Assign Project Manager'
+                            : 'Assign Media Manager',
                       ),
                       items: [
-                        const DropdownMenuItem<String?>(
+                        DropdownMenuItem<String?>(
                           value: null,
                           child: Text(
-                            'Select Project Manager',
+                            isDev
+                                ? 'Select Project Manager'
+                                : 'Select Media Manager',
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                        for (final pm in pms)
+                        for (final pm in managers)
                           DropdownMenuItem<String?>(
                             value: pm.uid,
                             child: Text(

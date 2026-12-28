@@ -12,6 +12,7 @@ import 'package:tg_nexus/services/auth_service.dart';
 import 'package:tg_nexus/services/bdm_service.dart';
 import 'package:tg_nexus/services/crm_service.dart';
 import 'package:tg_nexus/services/expense_service.dart';
+import 'package:tg_nexus/services/media_service.dart';
 import 'package:tg_nexus/services/meeting_service.dart';
 import 'package:tg_nexus/services/todo_service.dart';
 import 'package:tg_nexus/services/user_service.dart';
@@ -32,6 +33,7 @@ final userServiceProvider = Provider<UserService>((ref) => UserService());
 final expenseServiceProvider =
     Provider<ExpenseService>((ref) => ExpenseService());
 final crmServiceProvider = Provider<CrmService>((ref) => CrmService());
+final mediaServiceProvider = Provider<MediaService>((ref) => MediaService());
 final meetingServiceProvider =
     Provider<MeetingService>((ref) => MeetingService());
 final todoServiceProvider = Provider<TodoService>((ref) => TodoService());
@@ -233,10 +235,77 @@ final requirementsStreamProvider =
       !profile.isActive ||
       (profile.role != UserRole.bdm &&
           profile.role != UserRole.admin &&
-          profile.role != UserRole.projectManager)) {
+          profile.role != UserRole.projectManager &&
+          profile.role != UserRole.mediaManager)) {
     return Stream.value(const []);
   }
   return ref.watch(bdmServiceProvider).watchRequirements();
+});
+
+final mediaProjectsStreamProvider = StreamProvider<List<ProjectRecord>>((ref) {
+  final profile = ref.watch(currentUserProfileProvider).value;
+  if (profile == null ||
+      !profile.isActive ||
+      (profile.role != UserRole.bdm &&
+          profile.role != UserRole.admin &&
+          profile.role != UserRole.mediaManager &&
+          profile.role != UserRole.mediaTeamMember)) {
+    return Stream.value(const []);
+  }
+  return ref.watch(mediaServiceProvider).watchProjectsForUser(profile);
+});
+
+final mediaModulesStreamProvider =
+    StreamProvider<List<ProjectModuleRecord>>((ref) {
+  final profile = ref.watch(currentUserProfileProvider).value;
+  if (profile == null ||
+      !profile.isActive ||
+      (profile.role != UserRole.bdm &&
+          profile.role != UserRole.admin &&
+          profile.role != UserRole.mediaManager &&
+          profile.role != UserRole.mediaTeamMember)) {
+    return Stream.value(const []);
+  }
+  return ref.watch(mediaServiceProvider).watchModulesForUser(profile);
+});
+
+final mediaTeamMembersProvider = StreamProvider<List<AppUser>>((ref) {
+  final profile = ref.watch(currentUserProfileProvider).value;
+  if (profile == null ||
+      !profile.isActive ||
+      (profile.role != UserRole.mediaManager &&
+          profile.role != UserRole.admin)) {
+    return Stream.value(const []);
+  }
+  return FirebaseFirestore.instance
+      .collection('users')
+      .where('role', isEqualTo: UserRole.mediaTeamMember.key)
+      .snapshots()
+      .map(
+        (s) => s.docs
+            .map(AppUser.fromFirestore)
+            .where((u) => u.isActive)
+            .toList()
+          ..sort((a, b) => a.name.compareTo(b.name)),
+      );
+});
+
+final mediaManagersProvider = StreamProvider<List<AppUser>>((ref) {
+  final profile = ref.watch(currentUserProfileProvider).value;
+  if (profile == null || !profile.isActive || !profile.isAdmin) {
+    return Stream.value(const []);
+  }
+  return FirebaseFirestore.instance
+      .collection('users')
+      .where('role', isEqualTo: UserRole.mediaManager.key)
+      .snapshots()
+      .map(
+        (s) => s.docs
+            .map(AppUser.fromFirestore)
+            .where((u) => u.isActive)
+            .toList()
+          ..sort((a, b) => a.name.compareTo(b.name)),
+      );
 });
 
 final contactsStreamProvider = StreamProvider<List<ContactRecord>>((ref) {

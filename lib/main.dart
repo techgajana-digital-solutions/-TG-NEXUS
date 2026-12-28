@@ -19,6 +19,8 @@ import 'package:tg_nexus/screens/auth/login_screen.dart';
 import 'package:tg_nexus/screens/auth/role_dashboard_screen.dart';
 import 'package:tg_nexus/screens/bdm/bdm_shell.dart';
 import 'package:tg_nexus/screens/developer/developer_shell.dart';
+import 'package:tg_nexus/screens/media_manager/media_manager_shell.dart';
+import 'package:tg_nexus/screens/media_member/media_member_shell.dart';
 import 'package:tg_nexus/screens/project_manager/pm_shell.dart';
 import 'package:tg_nexus/screens/sales_person/sales_person_shell.dart';
 import 'package:tg_nexus/widgets/admin_shell.dart';
@@ -163,6 +165,20 @@ class _AuthGateState extends ConsumerState<_AuthGate> {
 
             if (profile.role == UserRole.developer) {
               return DeveloperShell(
+                currentUser: profile,
+                onSignOut: _handleSignOut,
+              );
+            }
+
+            if (profile.role == UserRole.mediaManager) {
+              return MediaManagerShell(
+                currentUser: profile,
+                onSignOut: _handleSignOut,
+              );
+            }
+
+            if (profile.role == UserRole.mediaTeamMember) {
+              return MediaMemberShell(
                 currentUser: profile,
                 onSignOut: _handleSignOut,
               );

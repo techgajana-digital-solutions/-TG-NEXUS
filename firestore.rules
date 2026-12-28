@@ -46,6 +46,14 @@ service cloud.firestore {
       return isActiveUser() && callerRole() == 'developer';
     }
 
+    function isMediaManager() {
+      return isActiveUser() && callerRole() == 'media_manager';
+    }
+
+    function isMediaTeamMember() {
+      return isActiveUser() && callerRole() == 'media_team_member';
+    }
+
     function isCrmUser() {
       return isAdmin() || isBdm() || isSalesPerson();
     }
@@ -72,8 +80,8 @@ service cloud.firestore {
 
     // Users collection: strict RBAC for all 7 roles
     match /users/{uid} {
-      // Admin, BDM, and Project Manager can read users; users can read self
-      allow read: if isAdmin() || isBdm() || isProjectManager() || (isSignedIn() && request.auth.uid == uid);
+      // Admin, BDM, Project Manager, and Media Manager can read users; users can read self
+      allow read: if isAdmin() || isBdm() || isProjectManager() || isMediaManager() || (isSignedIn() && request.auth.uid == uid);
 
       allow create: if isAdmin()
         && request.resource.data.uid == uid
@@ -281,7 +289,9 @@ service cloud.firestore {
         || (isActiveUser() && resource.data.ownerId == request.auth.uid)
         || (isCrmUser() && resource.data.ownerRole == 'sales_person')
         || (isProjectManager() && resource.data.ownerRole in ['project_manager', 'developer'])
-        || (isDeveloper() && resource.data.ownerRole == 'project_manager');
+        || (isDeveloper() && resource.data.ownerRole == 'project_manager')
+        || (isMediaManager() && resource.data.ownerRole in ['media_manager', 'media_team_member'])
+        || (isMediaTeamMember() && resource.data.ownerRole == 'media_manager');
       allow create: if isActiveUser()
         && request.resource.data.ownerId == request.auth.uid
         && request.resource.data.title is string
@@ -357,9 +367,46 @@ service cloud.firestore {
         );
     }
 
-    // Requirements & SRS workflow (BDM + Project Manager)
+    // Requirements & SRS workflow (BDM + Project Manager + Media Manager)
     match /requirements/{requirementId} {
       allow read, create, update, delete: if isAdmin() || isBdm() || isProjectManager();
+      allow read: if isMediaManager();
+    }
+
+    // Media Projects (BDM read-only; Media Manager & Admin manage)
+    match /media_projects/{projectId} {
+      allow read: if isAdmin()
+        || isBdm()
+        || isMediaManager()
+        || (isMediaTeamMember() && request.auth.uid in resource.data.assignedDeveloperIds);
+      allow create, update, delete: if isAdmin() || isMediaManager();
+    }
+
+    // Media Modules (module-level assignment & review workflow)
+    match /media_modules/{moduleId} {
+      allow read: if isAdmin()
+        || isBdm()
+        || isMediaManager()
+        || (isMediaTeamMember() && resource.data.assignedDeveloperId == request.auth.uid);
+      allow create, delete: if isAdmin() || isMediaManager();
+      allow update: if isAdmin()
+        || isMediaManager()
+        || (
+          isMediaTeamMember()
+          && resource.data.assignedDeveloperId == request.auth.uid
+          && resource.data.status != 'approved'
+          && request.resource.data.assignedDeveloperId == resource.data.assignedDeveloperId
+          && request.resource.data.projectId == resource.data.projectId
+          && request.resource.data.status in ['assigned', 'in_progress', 'submitted']
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status',
+            'progressPercent',
+            'submissionNotes',
+            'submittedAt',
+            'history',
+            'updatedAt'
+          ])
+        );
     }
 
     // BDM Contacts
