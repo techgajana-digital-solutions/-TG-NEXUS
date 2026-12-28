@@ -31,17 +31,20 @@ class PmDashboardScreen extends ConsumerWidget {
     final modules = modulesAsync.value ?? const <ProjectModuleRecord>[];
 
     final totalProjects = projects.length;
+    ProjectStatus effectiveProjectStatus(ProjectRecord p) => p.effectiveStatus(
+          modules.where((m) => m.projectId == p.id).toList(),
+        );
     final activeProjects = projects
-        .where((p) => p.status == ProjectStatus.inProgress)
+        .where((p) => effectiveProjectStatus(p) == ProjectStatus.inProgress)
         .length;
     final completedProjects = projects
-        .where((p) => p.status == ProjectStatus.completed)
+        .where((p) => effectiveProjectStatus(p) == ProjectStatus.completed)
         .length;
     final pendingProjects = projects
         .where(
           (p) =>
-              p.status == ProjectStatus.planning ||
-              p.status == ProjectStatus.onHold,
+              effectiveProjectStatus(p) == ProjectStatus.planning ||
+              effectiveProjectStatus(p) == ProjectStatus.onHold,
         )
         .length;
 
@@ -67,6 +70,7 @@ class PmDashboardScreen extends ConsumerWidget {
           _ActivityItem(
             title: '${p.name}: ${h.action}',
             subtitle: '${h.actorName} (${h.actorRole})',
+            note: h.note,
             timestamp: h.timestamp,
             color: p.status.color,
             icon: Icons.folder_copy_outlined,
@@ -80,6 +84,7 @@ class PmDashboardScreen extends ConsumerWidget {
           _ActivityItem(
             title: '${r.title}: ${h.action}',
             subtitle: '${h.actorName} (${h.actorRole})',
+            note: h.note,
             timestamp: h.timestamp,
             color: r.status.color,
             icon: Icons.description_outlined,
@@ -88,7 +93,7 @@ class PmDashboardScreen extends ConsumerWidget {
       }
     }
     recentActivities.sort((a, b) => b.timestamp.compareTo(a.timestamp));
-    final topActivities = recentActivities.take(12).toList();
+    final topActivities = recentActivities.take(10).toList();
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(AppTheme.pagePadding),
@@ -269,6 +274,16 @@ class PmDashboardScreen extends ConsumerWidget {
 
               final activityCard = _DashboardPanel(
                 title: 'Recent Project & Module Activities',
+                trailing: recentActivities.isEmpty
+                    ? null
+                    : TextButton.icon(
+                        onPressed: () => _openAllActivitiesDialog(
+                          context,
+                          recentActivities,
+                        ),
+                        icon: const Icon(Icons.explore_outlined, size: 17),
+                        label: const Text('Explore'),
+                      ),
                 child: topActivities.isEmpty
                     ? const Padding(
                         padding: EdgeInsets.symmetric(vertical: 24),
@@ -331,12 +346,163 @@ class PmDashboardScreen extends ConsumerWidget {
       ),
     );
   }
+  Future<void> _openAllActivitiesDialog(
+    BuildContext context,
+    List<_ActivityItem> activities,
+  ) async {
+    var query = '';
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) {
+          final filtered = activities.where((a) {
+            final q = query.trim().toLowerCase();
+            return q.isEmpty ||
+                a.title.toLowerCase().contains(q) ||
+                a.subtitle.toLowerCase().contains(q) ||
+                a.note.toLowerCase().contains(q);
+          }).toList();
+          return Dialog(
+            backgroundColor: AppTheme.surface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: SizedBox(
+              width: 760,
+              height: MediaQuery.of(ctx).size.height * 0.85,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 14, 12, 14),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.history_rounded,
+                          color: AppTheme.primary,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'All Project & Module Activities (${filtered.length})',
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: () => Navigator.of(ctx).pop(),
+                          icon: const Icon(Icons.close_rounded),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Divider(height: 1),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(18, 12, 18, 4),
+                    child: TextField(
+                      onChanged: (v) => setLocal(() => query = v),
+                      decoration: const InputDecoration(
+                        hintText: 'Search project, module, developer, PM...',
+                        prefixIcon: Icon(Icons.search_rounded, size: 19),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: filtered.isEmpty
+                        ? const EmptyState(
+                            icon: Icons.history_rounded,
+                            title: 'No matching activities',
+                            message: 'Try a different search term.',
+                          )
+                        : ListView.separated(
+                            padding: const EdgeInsets.all(18),
+                            itemCount: filtered.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(height: 10),
+                            itemBuilder: (_, i) {
+                              final a = filtered[i];
+                              return Container(
+                                padding: const EdgeInsets.all(14),
+                                decoration: BoxDecoration(
+                                  color: AppTheme.surfaceSubtle,
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(color: AppTheme.border),
+                                ),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    CircleAvatar(
+                                      radius: 18,
+                                      backgroundColor:
+                                          a.color.withValues(alpha: 0.14),
+                                      child: Icon(
+                                        a.icon,
+                                        size: 18,
+                                        color: a.color,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            a.title,
+                                            style: const TextStyle(
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w700,
+                                              color: AppTheme.textPrimary,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 3),
+                                          Text(
+                                            '${a.subtitle} • ${AppFormatters.dateTime(a.timestamp)}',
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              color: AppTheme.textSecondary,
+                                            ),
+                                          ),
+                                          if (a.note.trim().isNotEmpty) ...[
+                                            const SizedBox(height: 5),
+                                            Text(
+                                              a.note.trim(),
+                                              style: const TextStyle(
+                                                fontSize: 12.5,
+                                                color: AppTheme.textPrimary,
+                                              ),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
 }
 
 class _DashboardPanel extends StatelessWidget {
-  const _DashboardPanel({required this.title, required this.child});
+  const _DashboardPanel({
+    required this.title,
+    this.trailing,
+    required this.child,
+  });
 
   final String title;
+  final Widget? trailing;
   final Widget child;
 
   @override
@@ -352,13 +518,20 @@ class _DashboardPanel extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            title,
-            style: const TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-              color: AppTheme.textPrimary,
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.textPrimary,
+                  ),
+                ),
+              ),
+              ?trailing,
+            ],
           ),
           const SizedBox(height: 10),
           const Divider(height: 1),
@@ -374,6 +547,7 @@ class _ActivityItem {
   const _ActivityItem({
     required this.title,
     required this.subtitle,
+    this.note = '',
     required this.timestamp,
     required this.color,
     required this.icon,
@@ -381,6 +555,7 @@ class _ActivityItem {
 
   final String title;
   final String subtitle;
+  final String note;
   final DateTime timestamp;
   final Color color;
   final IconData icon;

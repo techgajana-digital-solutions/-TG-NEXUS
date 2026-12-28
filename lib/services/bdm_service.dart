@@ -393,6 +393,53 @@ class BdmService {
     });
   }
 
+  Future<void> _syncProjectCompletionStatus(
+    String projectId,
+    AppUser actor,
+  ) async {
+    final projectDoc = await _projectsRef.doc(projectId).get();
+    if (!projectDoc.exists) return;
+    final projectData = projectDoc.data();
+    if (projectData == null) return;
+
+    final currentStatus = ProjectStatus.fromKey(projectData['status'] as String?);
+    if (currentStatus == ProjectStatus.onHold) {
+      return;
+    }
+
+    final modulesSnap =
+        await _modulesRef.where('projectId', isEqualTo: projectId).get();
+    if (modulesSnap.docs.isEmpty) return;
+
+    final allApproved = modulesSnap.docs.every(
+      (doc) => doc.data()['status'] == ProjectModuleStatus.approved.key,
+    );
+
+    if (allApproved && currentStatus != ProjectStatus.completed) {
+      await _projectsRef.doc(projectId).update({
+        'status': ProjectStatus.completed.key,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+      await _appendProjectActivity(
+        projectId,
+        ModuleHistoryEntry(
+          action:
+              'Project automatically marked Completed (all modules approved)',
+          actorId: actor.uid,
+          actorName: actor.name,
+          actorRole: actor.role.label,
+          note: '',
+          timestamp: DateTime.now(),
+        ),
+      );
+    } else if (!allApproved && currentStatus == ProjectStatus.completed) {
+      await _projectsRef.doc(projectId).update({
+        'status': ProjectStatus.inProgress.key,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    }
+  }
+
   // ---------- PROJECT MODULES ----------
   Stream<List<ProjectModuleRecord>> watchModulesForUser(AppUser user) {
     if (user.role == UserRole.developer) {
@@ -401,10 +448,14 @@ class BdmService {
           .snapshots()
           .map((s) {
         final list = s.docs.map(ProjectModuleRecord.fromFirestore).toList();
-        list.sort(
-          (a, b) => (b.createdAt ?? DateTime(2000))
-              .compareTo(a.createdAt ?? DateTime(2000)),
-        );
+        list.sort((a, b) {
+          final aApproved = a.status == ProjectModuleStatus.approved ? 1 : 0;
+          final bApproved = b.status == ProjectModuleStatus.approved ? 1 : 0;
+          if (aApproved != bApproved) return aApproved.compareTo(bApproved);
+          final aTime = a.updatedAt ?? a.createdAt ?? DateTime(2000);
+          final bTime = b.updatedAt ?? b.createdAt ?? DateTime(2000);
+          return bTime.compareTo(aTime);
+        });
         return list;
       });
     }
@@ -482,6 +533,7 @@ class BdmService {
 
     await _syncProjectDevelopers(project.id);
     await _appendProjectActivity(project.id, entry);
+    await _syncProjectCompletionStatus(project.id, actor);
   }
 
   Future<void> deleteModule(ProjectModuleRecord module, AppUser actor) async {
@@ -498,6 +550,7 @@ class BdmService {
         timestamp: DateTime.now(),
       ),
     );
+    await _syncProjectCompletionStatus(module.projectId, actor);
   }
 
   Future<void> updateDeveloperModule({
@@ -543,9 +596,7 @@ class BdmService {
 
     final updates = <String, dynamic>{
       'status': nextStatus.key,
-      'progressPercent': nextStatus == ProjectModuleStatus.submitted
-          ? 100
-          : progressPercent.clamp(0, 100),
+      'progressPercent': progressPercent.clamp(0, 100),
       'submissionNotes': submissionNotes.trim(),
       'updatedAt': FieldValue.serverTimestamp(),
       'history': FieldValue.arrayUnion([entry.toMap()]),
@@ -635,6 +686,7 @@ class BdmService {
         timestamp: DateTime.now(),
       ),
     );
+    await _syncProjectCompletionStatus(module.projectId, pm);
   }
 
   Future<void> saveProject({

@@ -5,10 +5,12 @@ import 'package:tg_nexus/core/utils/formatters.dart';
 import 'package:tg_nexus/models/app_user.dart';
 import 'package:tg_nexus/models/bdm_models.dart';
 import 'package:tg_nexus/providers/app_providers.dart';
+import 'package:tg_nexus/providers/notification_providers.dart';
 import 'package:tg_nexus/services/bdm_service.dart';
 import 'package:tg_nexus/widgets/confirm_dialog.dart';
 import 'package:tg_nexus/widgets/empty_state.dart';
 import 'package:tg_nexus/widgets/full_width_table.dart';
+import 'package:tg_nexus/widgets/notifications_panel.dart';
 import 'package:tg_nexus/widgets/status_badge.dart';
 import 'package:tg_nexus/widgets/table_pagination_bar.dart';
 
@@ -66,6 +68,11 @@ class _PmProjectsScreenState extends ConsumerState<PmProjectsScreen> {
   }
 
   Future<void> _openProjectDetails(ProjectRecord project) async {
+    markSectionSeenSafely(
+      context,
+      widget.currentUser.uid,
+      'pm_project_${project.id}',
+    );
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => _PmProjectDetailPage(
@@ -97,12 +104,27 @@ class _PmProjectsScreenState extends ConsumerState<PmProjectsScreen> {
     ProjectRecord p,
     List<ProjectModuleRecord> modules,
     List<RequirementRecord> reqs,
+    Map<String, DateTime> readTimes,
+    bool readTimesLoaded,
   ) {
     final pMods = modules.where((m) => m.projectId == p.id).toList();
+    final displayStatus = p.effectiveStatus(pMods);
     final approved =
         pMods.where((m) => m.status == ProjectModuleStatus.approved).length;
     final pendingRev =
         pMods.where((m) => m.status == ProjectModuleStatus.submitted).length;
+    final seenAt = readTimes['pm_project_${p.id}'];
+    final unreadUpdates = !readTimesLoaded
+        ? 0
+        : pMods.where((m) {
+            if (m.status != ProjectModuleStatus.inProgress &&
+                m.status != ProjectModuleStatus.submitted) {
+              return false;
+            }
+            final eventAt = m.updatedAt ?? m.submittedAt ?? m.createdAt;
+            if (eventAt == null) return false;
+            return seenAt == null || eventAt.isAfter(seenAt);
+          }).length;
     return DataRow(
       cells: [
         DataCell(
@@ -112,12 +134,19 @@ class _PmProjectsScreenState extends ConsumerState<PmProjectsScreen> {
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  p.name,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.primary,
-                  ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      p.name,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.primary,
+                      ),
+                    ),
+                    if (unreadUpdates > 0)
+                      SidebarUnreadBadge(count: unreadUpdates),
+                  ],
                 ),
                 if ((p.requirementTitle ?? '').isNotEmpty)
                   Text(
@@ -155,8 +184,8 @@ class _PmProjectsScreenState extends ConsumerState<PmProjectsScreen> {
         ),
         DataCell(
           StatusBadge(
-            label: p.status.label,
-            color: p.status.color,
+            label: displayStatus.label,
+            color: displayStatus.color,
           ),
         ),
         DataCell(
@@ -203,6 +232,10 @@ class _PmProjectsScreenState extends ConsumerState<PmProjectsScreen> {
         ref.watch(requirementsStreamProvider).value ?? const <RequirementRecord>[];
     final modules =
         ref.watch(projectModulesStreamProvider).value ?? const <ProjectModuleRecord>[];
+    final readTimesAsync = ref.watch(sectionReadTimesProvider);
+    final readTimesLoaded =
+        !readTimesAsync.isLoading || readTimesAsync.hasValue;
+    final readTimes = readTimesAsync.value ?? const <String, DateTime>{};
 
     return Padding(
       padding: const EdgeInsets.all(AppTheme.pagePadding),
@@ -299,8 +332,10 @@ class _PmProjectsScreenState extends ConsumerState<PmProjectsScreen> {
                         p.name.toLowerCase().contains(q) ||
                         p.clientName.toLowerCase().contains(q) ||
                         p.createdByName.toLowerCase().contains(q);
-                    final matchesStatus =
-                        _statusFilter == null || p.status == _statusFilter;
+                    final pMods =
+                        modules.where((m) => m.projectId == p.id).toList();
+                    final matchesStatus = _statusFilter == null ||
+                        p.effectiveStatus(pMods) == _statusFilter;
                     return matchesSearch && matchesStatus;
                   }).toList();
 
@@ -346,7 +381,13 @@ class _PmProjectsScreenState extends ConsumerState<PmProjectsScreen> {
                             ],
                             rows: [
                               for (final p in pageItems)
-                                _buildProjectRow(p, modules, reqs),
+                                _buildProjectRow(
+                                  p,
+                                  modules,
+                                  reqs,
+                                  readTimes,
+                                  readTimesLoaded,
+                                ),
                             ],
                           ),
                         ),
@@ -650,8 +691,11 @@ class _PmProjectDetailPageState extends ConsumerState<_PmProjectDetailPage> {
             const <ProjectModuleRecord>[])
         .where((m) => m.projectId == widget.projectId)
         .toList();
-    final developers =
+    final allDevelopers =
         ref.watch(developersProvider).value ?? const <AppUser>[];
+    final developers = allDevelopers
+        .where((d) => d.managerId == widget.currentUser.uid)
+        .toList();
 
     if (project == null) {
       return Scaffold(
@@ -705,8 +749,8 @@ class _PmProjectDetailPageState extends ConsumerState<_PmProjectDetailPage> {
                     ),
                   ),
                   StatusBadge(
-                    label: project.status.label,
-                    color: project.status.color,
+                    label: project.effectiveStatus(modules).label,
+                    color: project.effectiveStatus(modules).color,
                   ),
                   const SizedBox(width: 12),
                   ElevatedButton.icon(

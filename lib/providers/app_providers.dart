@@ -208,6 +208,24 @@ final developersProvider = StreamProvider<List<AppUser>>((ref) {
       );
 });
 
+final projectManagersProvider = StreamProvider<List<AppUser>>((ref) {
+  final profile = ref.watch(currentUserProfileProvider).value;
+  if (profile == null || !profile.isActive || !profile.isAdmin) {
+    return Stream.value(const []);
+  }
+  return FirebaseFirestore.instance
+      .collection('users')
+      .where('role', isEqualTo: UserRole.projectManager.key)
+      .snapshots()
+      .map(
+        (s) => s.docs
+            .map(AppUser.fromFirestore)
+            .where((u) => u.isActive)
+            .toList()
+          ..sort((a, b) => a.name.compareTo(b.name)),
+      );
+});
+
 final requirementsStreamProvider =
     StreamProvider<List<RequirementRecord>>((ref) {
   final profile = ref.watch(currentUserProfileProvider).value;

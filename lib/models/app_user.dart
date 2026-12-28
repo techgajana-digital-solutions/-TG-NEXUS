@@ -12,6 +12,8 @@ class AppUser {
     this.phone = '',
     this.designation = '',
     this.bio = '',
+    this.managerId = '',
+    this.managerName = '',
     this.passwordResetSentAt,
     this.createdAt,
     this.updatedAt,
@@ -28,6 +30,8 @@ class AppUser {
   final String phone;
   final String designation;
   final String bio;
+  final String managerId;
+  final String managerName;
   final DateTime? passwordResetSentAt;
   final DateTime? createdAt;
   final DateTime? updatedAt;
@@ -50,6 +54,8 @@ class AppUser {
       phone: (data['phone'] as String?) ?? '',
       designation: (data['designation'] as String?) ?? '',
       bio: (data['bio'] as String?) ?? '',
+      managerId: (data['managerId'] as String?) ?? '',
+      managerName: (data['managerName'] as String?) ?? '',
       passwordResetSentAt:
           (data['passwordResetSentAt'] as Timestamp?)?.toDate(),
       createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
@@ -64,6 +70,9 @@ class AppUser {
       'uid': uid,
       'name': name.trim(),
       'email': email.trim().toLowerCase(),
+      'phone': phone.trim(),
+      'managerId': managerId.trim(),
+      'managerName': managerName.trim(),
       'role': role.key,
       'status': status.key,
       'passwordSetupStatus': passwordSetupStatus,

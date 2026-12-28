@@ -599,6 +599,15 @@ class ProjectRecord {
   final List<ModuleHistoryEntry> activityHistory;
   final DateTime? createdAt;
 
+  ProjectStatus effectiveStatus(List<ProjectModuleRecord> projectModules) {
+    if (status == ProjectStatus.onHold) return status;
+    if (projectModules.isNotEmpty &&
+        projectModules.every((m) => m.status == ProjectModuleStatus.approved)) {
+      return ProjectStatus.completed;
+    }
+    return status;
+  }
+
   factory ProjectRecord.fromFirestore(
     DocumentSnapshot<Map<String, dynamic>> doc,
   ) {

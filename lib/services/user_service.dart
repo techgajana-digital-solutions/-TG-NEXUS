@@ -75,6 +75,9 @@ class UserService {
   Future<AppUser> createUser({
     required String name,
     required String email,
+    String phone = '',
+    String managerId = '',
+    String managerName = '',
     required UserRole role,
     required String createdByUid,
   }) async {
@@ -130,6 +133,9 @@ class UserService {
         uid: newFirebaseUser.uid,
         name: trimmedName,
         email: normalizedEmail,
+        phone: phone.trim(),
+        managerId: role == UserRole.developer ? managerId.trim() : '',
+        managerName: role == UserRole.developer ? managerName.trim() : '',
         role: role,
         status: UserStatus.active,
         passwordSetupStatus: 'pending',
@@ -175,6 +181,9 @@ class UserService {
     required String uid,
     required String email,
     required String name,
+    String phone = '',
+    String managerId = '',
+    String managerName = '',
     required UserRole role,
     required String updatedByUid,
   }) async {
@@ -213,6 +222,9 @@ class UserService {
       final batch = _firestore.batch();
       batch.update(_usersRef.doc(uid), {
         'name': trimmedName,
+        'phone': phone.trim(),
+        'managerId': role == UserRole.developer ? managerId.trim() : '',
+        'managerName': role == UserRole.developer ? managerName.trim() : '',
         'role': role.key,
         'updatedAt': FieldValue.serverTimestamp(),
         'updatedBy': updatedByUid,
@@ -240,6 +252,9 @@ class UserService {
     await _provisionEmailAndMigrateUser(
       oldUid: uid,
       name: trimmedName,
+      phone: phone.trim(),
+      managerId: role == UserRole.developer ? managerId.trim() : '',
+      managerName: role == UserRole.developer ? managerName.trim() : '',
       normalizedEmail: normalizedEmail,
       role: role,
       existingData: existingData,
@@ -251,6 +266,9 @@ class UserService {
   Future<void> _provisionEmailAndMigrateUser({
     required String oldUid,
     required String name,
+    String phone = '',
+    String managerId = '',
+    String managerName = '',
     required String normalizedEmail,
     required UserRole role,
     required Map<String, dynamic> existingData,
@@ -289,6 +307,11 @@ class UserService {
         'uid': newUid,
         'name': name,
         'email': normalizedEmail,
+        'phone': phone.isNotEmpty
+            ? phone
+            : ((existingData['phone'] as String?) ?? ''),
+        'managerId': role == UserRole.developer ? managerId : '',
+        'managerName': role == UserRole.developer ? managerName : '',
         'role': role.key,
         'status': (existingData['status'] as String?) ?? UserStatus.active.key,
         'passwordSetupStatus': 'pending',

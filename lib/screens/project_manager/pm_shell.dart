@@ -3,6 +3,7 @@ import 'package:tg_nexus/models/app_user.dart';
 import 'package:tg_nexus/screens/project_manager/pm_dashboard_screen.dart';
 import 'package:tg_nexus/screens/project_manager/pm_projects_screen.dart';
 import 'package:tg_nexus/screens/project_manager/pm_requirements_screen.dart';
+import 'package:tg_nexus/screens/project_manager/pm_team_screen.dart';
 import 'package:tg_nexus/screens/shared/meetings_screen.dart';
 import 'package:tg_nexus/screens/shared/todos_screen.dart';
 import 'package:tg_nexus/widgets/role_shell.dart';
@@ -40,8 +41,14 @@ class _PmShellState extends State<PmShell> {
     RoleNavItem(
       key: 'requirements',
       label: 'Requirement',
-      subtitle: 'Review BDM requirements, prepare SRS, and submit to BDM',
+      subtitle: 'View incoming BDM requirements and client details',
       icon: Icons.description_rounded,
+    ),
+    RoleNavItem(
+      key: 'our_team',
+      label: 'Our Team',
+      subtitle: 'View developers in your team, projects, modules, and ratings',
+      icon: Icons.groups_rounded,
     ),
     RoleNavItem(
       key: 'meeting',
@@ -70,6 +77,7 @@ class _PmShellState extends State<PmShell> {
         'dashboard' => PmDashboardScreen(currentUser: widget.currentUser),
         'projects' => PmProjectsScreen(currentUser: widget.currentUser),
         'requirements' => PmRequirementsScreen(currentUser: widget.currentUser),
+        'our_team' => PmTeamScreen(currentUser: widget.currentUser),
         'meeting' => MeetingsScreen(currentUser: widget.currentUser),
         'todo' => TodosScreen(currentUser: widget.currentUser),
         _ => PmDashboardScreen(currentUser: widget.currentUser),

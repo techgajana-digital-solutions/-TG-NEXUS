@@ -34,7 +34,7 @@ void main() {
   );
 
   group('Project Manager & Developer Shells', () {
-    testWidgets('PmShell displays exact 5 sidebar items', (tester) async {
+    testWidgets('PmShell displays exact 6 sidebar items', (tester) async {
       tester.view.physicalSize = const Size(1280, 800);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -64,6 +64,7 @@ void main() {
       expect(find.text('Dashboard'), findsWidgets);
       expect(find.text('Project List'), findsOneWidget);
       expect(find.text('Requirement'), findsOneWidget);
+      expect(find.text('Our Team'), findsOneWidget);
       expect(find.text('Meeting'), findsOneWidget);
       expect(find.text('To Do List'), findsOneWidget);
     });

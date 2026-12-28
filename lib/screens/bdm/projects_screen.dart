@@ -5,8 +5,10 @@ import 'package:tg_nexus/core/utils/formatters.dart';
 import 'package:tg_nexus/models/app_user.dart';
 import 'package:tg_nexus/models/bdm_models.dart';
 import 'package:tg_nexus/providers/app_providers.dart';
+import 'package:tg_nexus/providers/notification_providers.dart';
 import 'package:tg_nexus/widgets/empty_state.dart';
 import 'package:tg_nexus/widgets/full_width_table.dart';
+import 'package:tg_nexus/widgets/notifications_panel.dart';
 import 'package:tg_nexus/widgets/status_badge.dart';
 import 'package:tg_nexus/widgets/table_pagination_bar.dart';
 
@@ -38,6 +40,11 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
   }
 
   Future<void> _viewProjectDetails(ProjectRecord project) async {
+    markSectionSeenSafely(
+      context,
+      widget.currentUser.uid,
+      'bdm_project_${project.id}',
+    );
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => _BdmProjectDetailsPage(
@@ -52,23 +59,40 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
   DataRow _buildReadOnlyRow(
     ProjectRecord p,
     List<ProjectModuleRecord> allModules,
+    Map<String, DateTime> readTimes,
+    bool readTimesLoaded,
   ) {
     final pMods = allModules.where((m) => m.projectId == p.id).toList();
     final completedCount =
         pMods.where((m) => m.status == ProjectModuleStatus.approved).length;
     final pendingCount = pMods.length - completedCount;
+    final seenAt = readTimes['bdm_project_${p.id}'];
+    final unreadUpdates = !readTimesLoaded
+        ? 0
+        : pMods.where((m) {
+            final eventAt = m.updatedAt ?? m.approvedAt ?? m.createdAt;
+            if (eventAt == null) return false;
+            return seenAt == null || eventAt.isAfter(seenAt);
+          }).length;
 
     return DataRow(
       cells: [
         DataCell(
           InkWell(
             onTap: () => _viewProjectDetails(p),
-            child: Text(
-              p.name,
-              style: const TextStyle(
-                fontWeight: FontWeight.w700,
-                color: AppTheme.primary,
-              ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  p.name,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.primary,
+                  ),
+                ),
+                if (unreadUpdates > 0)
+                  SidebarUnreadBadge(count: unreadUpdates),
+              ],
             ),
           ),
         ),
@@ -99,8 +123,8 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
         ),
         DataCell(
           StatusBadge(
-            label: p.status.label,
-            color: p.status.color,
+            label: p.effectiveStatus(pMods).label,
+            color: p.effectiveStatus(pMods).color,
           ),
         ),
         DataCell(
@@ -123,6 +147,10 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
     final projectsAsync = ref.watch(projectsStreamProvider);
     final modules = ref.watch(projectModulesStreamProvider).value ??
         const <ProjectModuleRecord>[];
+    final readTimesAsync = ref.watch(sectionReadTimesProvider);
+    final readTimesLoaded =
+        !readTimesAsync.isLoading || readTimesAsync.hasValue;
+    final readTimes = readTimesAsync.value ?? const <String, DateTime>{};
 
     return Padding(
       padding: const EdgeInsets.all(AppTheme.pagePadding),
@@ -220,8 +248,10 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
                     final matchesSearch = q.isEmpty ||
                         p.name.toLowerCase().contains(q) ||
                         p.clientName.toLowerCase().contains(q);
-                    final matchesStatus =
-                        _statusFilter == null || p.status == _statusFilter;
+                    final pMods =
+                        modules.where((m) => m.projectId == p.id).toList();
+                    final matchesStatus = _statusFilter == null ||
+                        p.effectiveStatus(pMods) == _statusFilter;
                     return matchesSearch && matchesStatus;
                   }).toList();
 
@@ -263,7 +293,12 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
                             ],
                             rows: [
                               for (final p in pageItems)
-                                _buildReadOnlyRow(p, modules),
+                                _buildReadOnlyRow(
+                                  p,
+                                  modules,
+                                  readTimes,
+                                  readTimesLoaded,
+                                ),
                             ],
                           ),
                         ),
@@ -456,8 +491,8 @@ class _BdmProjectDetailsPage extends ConsumerWidget {
                   ),
                   const SizedBox(width: 10),
                   StatusBadge(
-                    label: project.status.label,
-                    color: project.status.color,
+                    label: project.effectiveStatus(modules).label,
+                    color: project.effectiveStatus(modules).color,
                   ),
                 ],
               ),

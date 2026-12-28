@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:tg_nexus/core/theme/app_theme.dart';
 import 'package:tg_nexus/core/utils/formatters.dart';
 import 'package:tg_nexus/models/app_user.dart';
+import 'package:tg_nexus/models/bdm_models.dart';
 import 'package:tg_nexus/providers/app_providers.dart';
 import 'package:tg_nexus/services/user_service.dart';
 import 'package:tg_nexus/widgets/status_badge.dart';
@@ -85,6 +86,19 @@ class _DeveloperProfileScreenState
   Widget build(BuildContext context) {
     final liveUser =
         ref.watch(currentUserProfileProvider).value ?? widget.currentUser;
+    if (_phoneCtrl.text.isEmpty && liveUser.phone.isNotEmpty) {
+      _phoneCtrl.text = liveUser.phone;
+    }
+    final myModules = (ref.watch(projectModulesStreamProvider).value ??
+            const <ProjectModuleRecord>[])
+        .where((m) => m.assignedDeveloperId == liveUser.uid)
+        .toList();
+    final ratedModules =
+        myModules.where((m) => m.developerRating != null).toList();
+    final avgRating = ratedModules.isEmpty
+        ? null
+        : ratedModules.fold<int>(0, (s, m) => s + m.developerRating!) /
+            ratedModules.length;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(AppTheme.pagePadding),
@@ -134,7 +148,8 @@ class _DeveloperProfileScreenState
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            liveUser.email,
+                            '${liveUser.email}'
+                            '${liveUser.phone.isNotEmpty ? ' • ${liveUser.phone}' : ''}',
                             style: const TextStyle(
                               fontSize: 13.5,
                               color: AppTheme.textSecondary,
@@ -144,6 +159,7 @@ class _DeveloperProfileScreenState
                           Wrap(
                             spacing: 8,
                             runSpacing: 6,
+                            crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
                               StatusBadge(
                                 label: liveUser.role.label,
@@ -155,6 +171,20 @@ class _DeveloperProfileScreenState
                                     ? AppTheme.success
                                     : AppTheme.danger,
                               ),
+                              if (liveUser.managerName.isNotEmpty)
+                                Chip(
+                                  avatar: const Icon(
+                                    Icons.supervisor_account_outlined,
+                                    size: 16,
+                                  ),
+                                  label: Text(
+                                    'PM: ${liveUser.managerName}',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
                               if (liveUser.createdAt != null)
                                 Text(
                                   'Member since ${AppFormatters.date(liveUser.createdAt!)}',
@@ -164,6 +194,53 @@ class _DeveloperProfileScreenState
                                   ),
                                 ),
                             ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFEF3C7),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.star_rounded,
+                                size: 20,
+                                color: Color(0xFFF59E0B),
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                avgRating != null
+                                    ? '${avgRating.toStringAsFixed(1)} / 5'
+                                    : 'Not rated',
+                                style: const TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFFB45309),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            ratedModules.isEmpty
+                                ? '0 rated modules'
+                                : '${ratedModules.length} rated module${ratedModules.length == 1 ? '' : 's'}',
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF92400E),
+                            ),
                           ),
                         ],
                       ),
@@ -252,6 +329,17 @@ class _DeveloperProfileScreenState
                             ),
                           ),
                         ],
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        key: ValueKey('pm_${liveUser.managerName}'),
+                        initialValue: liveUser.managerName.isEmpty
+                            ? 'Not assigned yet'
+                            : liveUser.managerName,
+                        enabled: false,
+                        decoration: const InputDecoration(
+                          labelText: 'Assigned Project Manager (Read-only)',
+                        ),
                       ),
                       const SizedBox(height: 12),
                       TextFormField(

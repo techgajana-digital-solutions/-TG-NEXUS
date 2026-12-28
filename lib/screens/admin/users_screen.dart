@@ -639,7 +639,9 @@ class _CreateUserDialogState extends ConsumerState<_CreateUserDialog> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
+  final _phoneController = TextEditingController();
   UserRole _selectedRole = UserRole.salesPerson;
+  String? _selectedManagerId;
   bool _submitting = false;
   String? _inlineError;
 
@@ -647,6 +649,7 @@ class _CreateUserDialogState extends ConsumerState<_CreateUserDialog> {
   void dispose() {
     _nameController.dispose();
     _emailController.dispose();
+    _phoneController.dispose();
     super.dispose();
   }
 
@@ -657,10 +660,20 @@ class _CreateUserDialogState extends ConsumerState<_CreateUserDialog> {
       _inlineError = null;
     });
 
+    final pms =
+        ref.read(projectManagersProvider).value ?? const <AppUser>[];
+    final selectedPm = (_selectedRole == UserRole.developer &&
+            _selectedManagerId != null)
+        ? pms.where((m) => m.uid == _selectedManagerId).cast<AppUser?>().firstOrNull
+        : null;
+
     try {
       final user = await ref.read(userServiceProvider).createUser(
             name: _nameController.text,
             email: _emailController.text,
+            phone: _phoneController.text,
+            managerId: selectedPm?.uid ?? '',
+            managerName: selectedPm?.name ?? '',
             role: _selectedRole,
             createdByUid: widget.currentAdminUid,
           );
@@ -728,6 +741,15 @@ class _CreateUserDialogState extends ConsumerState<_CreateUserDialog> {
                 },
               ),
               const SizedBox(height: 12),
+              TextFormField(
+                controller: _phoneController,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(
+                  labelText: 'Phone Number',
+                  hintText: 'e.g. 9876543210',
+                ),
+              ),
+              const SizedBox(height: 12),
               DropdownButtonFormField<UserRole>(
                 isExpanded: true,
                 initialValue: _selectedRole,
@@ -740,9 +762,52 @@ class _CreateUserDialogState extends ConsumerState<_CreateUserDialog> {
                     ),
                 ],
                 onChanged: (role) {
-                  if (role != null) setState(() => _selectedRole = role);
+                  if (role != null) {
+                    setState(() {
+                      _selectedRole = role;
+                      if (role != UserRole.developer) {
+                        _selectedManagerId = null;
+                      }
+                    });
+                  }
                 },
               ),
+              if (_selectedRole == UserRole.developer) ...[
+                const SizedBox(height: 12),
+                Consumer(
+                  builder: (context, ref, _) {
+                    final pms = ref.watch(projectManagersProvider).value ??
+                        const <AppUser>[];
+                    return DropdownButtonFormField<String?>(
+                      isExpanded: true,
+                      initialValue: pms.any((m) => m.uid == _selectedManagerId)
+                          ? _selectedManagerId
+                          : null,
+                      decoration: const InputDecoration(
+                        labelText: 'Assign Project Manager',
+                      ),
+                      items: [
+                        const DropdownMenuItem<String?>(
+                          value: null,
+                          child: Text(
+                            'Select Project Manager',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        for (final pm in pms)
+                          DropdownMenuItem<String?>(
+                            value: pm.uid,
+                            child: Text(
+                              '${pm.name} (${pm.email})',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                      ],
+                      onChanged: (v) => setState(() => _selectedManagerId = v),
+                    );
+                  },
+                ),
+              ],
             ],
           ),
         ),
@@ -791,7 +856,9 @@ class _EditUserDialogState extends ConsumerState<_EditUserDialog> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _emailController;
   late final TextEditingController _nameController;
+  late final TextEditingController _phoneController;
   late UserRole _selectedRole;
+  String? _selectedManagerId;
   bool _submitting = false;
   String? _inlineError;
 
@@ -800,13 +867,17 @@ class _EditUserDialogState extends ConsumerState<_EditUserDialog> {
     super.initState();
     _emailController = TextEditingController(text: widget.user.email);
     _nameController = TextEditingController(text: widget.user.name);
+    _phoneController = TextEditingController(text: widget.user.phone);
     _selectedRole = widget.user.role;
+    _selectedManagerId =
+        widget.user.managerId.isNotEmpty ? widget.user.managerId : null;
   }
 
   @override
   void dispose() {
     _emailController.dispose();
     _nameController.dispose();
+    _phoneController.dispose();
     super.dispose();
   }
 
@@ -817,11 +888,21 @@ class _EditUserDialogState extends ConsumerState<_EditUserDialog> {
       _inlineError = null;
     });
 
+    final pms =
+        ref.read(projectManagersProvider).value ?? const <AppUser>[];
+    final selectedPm = (_selectedRole == UserRole.developer &&
+            _selectedManagerId != null)
+        ? pms.where((m) => m.uid == _selectedManagerId).cast<AppUser?>().firstOrNull
+        : null;
+
     try {
       await ref.read(userServiceProvider).updateUser(
             uid: widget.user.uid,
             email: _emailController.text,
             name: _nameController.text,
+            phone: _phoneController.text,
+            managerId: selectedPm?.uid ?? '',
+            managerName: selectedPm?.name ?? '',
             role: _selectedRole,
             updatedByUid: widget.currentAdminUid,
           );
@@ -880,6 +961,15 @@ class _EditUserDialogState extends ConsumerState<_EditUserDialog> {
                     (v == null || v.trim().isEmpty) ? 'Name is required' : null,
               ),
               const SizedBox(height: 12),
+              TextFormField(
+                controller: _phoneController,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(
+                  labelText: 'Phone Number',
+                  hintText: 'e.g. 9876543210',
+                ),
+              ),
+              const SizedBox(height: 12),
               DropdownButtonFormField<UserRole>(
                 isExpanded: true,
                 initialValue: _selectedRole,
@@ -892,9 +982,52 @@ class _EditUserDialogState extends ConsumerState<_EditUserDialog> {
                     ),
                 ],
                 onChanged: (role) {
-                  if (role != null) setState(() => _selectedRole = role);
+                  if (role != null) {
+                    setState(() {
+                      _selectedRole = role;
+                      if (role != UserRole.developer) {
+                        _selectedManagerId = null;
+                      }
+                    });
+                  }
                 },
               ),
+              if (_selectedRole == UserRole.developer) ...[
+                const SizedBox(height: 12),
+                Consumer(
+                  builder: (context, ref, _) {
+                    final pms = ref.watch(projectManagersProvider).value ??
+                        const <AppUser>[];
+                    return DropdownButtonFormField<String?>(
+                      isExpanded: true,
+                      initialValue: pms.any((m) => m.uid == _selectedManagerId)
+                          ? _selectedManagerId
+                          : null,
+                      decoration: const InputDecoration(
+                        labelText: 'Assign Project Manager',
+                      ),
+                      items: [
+                        const DropdownMenuItem<String?>(
+                          value: null,
+                          child: Text(
+                            'Select Project Manager',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        for (final pm in pms)
+                          DropdownMenuItem<String?>(
+                            value: pm.uid,
+                            child: Text(
+                              '${pm.name} (${pm.email})',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                      ],
+                      onChanged: (v) => setState(() => _selectedManagerId = v),
+                    );
+                  },
+                ),
+              ],
             ],
           ),
         ),
