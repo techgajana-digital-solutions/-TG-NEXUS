@@ -222,6 +222,10 @@ class _AuthGateState extends ConsumerState<_AuthGate> {
                       _currentSection = AdminSection.developers;
                     }),
                   ),
+                AdminSection.mediaProjects => ProjectsScreen(
+                    currentUser: profile,
+                    isMedia: true,
+                  ),
                 AdminSection.developers => AdminDeveloperListScreen(
                     initialDeveloperId: _selectedDeveloperId,
                   ),

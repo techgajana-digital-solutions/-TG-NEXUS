@@ -202,15 +202,15 @@ final appNotificationsProvider = Provider<AppNotificationsSummary>((ref) {
         for (final m in pMods) {
           final eventAt = m.updatedAt ?? m.approvedAt ?? m.createdAt;
           if (eventAt == null) continue;
-          addItem(
+            addItem(
             AppNotificationItem(
               id: 'mmod_admin_${m.id}',
-              sectionKey: 'projects',
+              sectionKey: 'mediaProjects',
               title: '${p.name}: ${m.title} (${m.status.label})',
               subtitle:
                   'Client: ${p.clientName}${m.assignedDeveloperName.isNotEmpty ? ' • ${m.assignedDeveloperName}' : ''}',
               timestamp: eventAt,
-              isUnread: isUnread('projects', eventAt),
+              isUnread: isUnread('mediaProjects', eventAt),
               icon: Icons.perm_media_rounded,
               color: m.status.color,
             ),
@@ -224,11 +224,11 @@ final appNotificationsProvider = Provider<AppNotificationsSummary>((ref) {
         addItem(
           AppNotificationItem(
             id: 'mproj_admin_${p.id}',
-            sectionKey: 'projects',
+            sectionKey: 'mediaProjects',
             title: 'Media Project (${p.status.label}): ${p.name}',
             subtitle: 'Client: ${p.clientName} • By ${p.createdByName}',
             timestamp: eventAt,
-            isUnread: isUnread('projects', eventAt),
+            isUnread: isUnread('mediaProjects', eventAt),
             icon: Icons.perm_media_rounded,
             color: p.status.color,
           ),

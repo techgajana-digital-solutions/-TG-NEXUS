@@ -123,7 +123,7 @@ void main() {
         ),
       );
 
-      expect(AdminSection.values.length, 11);
+      expect(AdminSection.values.length, 12);
       expect(find.text('Dashboard'), findsNWidgets(2));
       expect(find.text('Users'), findsOneWidget);
       expect(find.text('My Expense'), findsOneWidget);
@@ -131,7 +131,8 @@ void main() {
       expect(find.text('BDM CRM'), findsOneWidget);
       expect(find.text('Quotations'), findsOneWidget);
       expect(find.text('Invoices'), findsOneWidget);
-      expect(find.text('Project List'), findsOneWidget);
+      expect(find.text('PM Project List'), findsOneWidget);
+      expect(find.text('Media Project List'), findsOneWidget);
       expect(find.text('Developer List'), findsOneWidget);
       expect(find.text('To Do List'), findsOneWidget);
       expect(find.text('Meeting'), findsOneWidget);

@@ -41,9 +41,14 @@ enum AdminSection {
     Icons.receipt_outlined,
   ),
   projects(
-    'Project List',
-    'Read-only view of projects and module progress',
+    'PM Project List',
+    'Read-only view of Project Manager projects and module progress',
     Icons.folder_copy_rounded,
+  ),
+  mediaProjects(
+    'Media Project List',
+    'Read-only view of media projects and module progress',
+    Icons.perm_media_rounded,
   ),
   developers(
     'Developer List',
